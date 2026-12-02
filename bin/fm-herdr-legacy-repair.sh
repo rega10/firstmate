@@ -7,7 +7,7 @@
 #
 # The repair BINDS: after every independent evidence check below agrees, it
 # rewrites the task's metadata with the single missing endpoint_task_id=<id>
-# line. It never closes a pane, never touches a worktree, never deletes any
+# line. It never closes a pane, never deletes any
 # record, and never calls a mutating Herdr command - cleanup remains
 # bin/fm-teardown.sh's, which re-runs its own complete landed-work test and
 # confirmed-close sequence against the now-valid record. Ordinary teardown and
@@ -101,6 +101,8 @@ META="$STATE/$ID.meta"
 
 # shellcheck source=bin/fm-wake-lib.sh
 . "$SCRIPT_DIR/fm-wake-lib.sh"
+# shellcheck source=bin/fm-project-work-block-lib.sh
+. "$SCRIPT_DIR/fm-project-work-block-lib.sh"
 # shellcheck source=bin/fm-backend.sh
 . "$SCRIPT_DIR/fm-backend.sh"
 # shellcheck source=bin/fm-work-landed-lib.sh
@@ -244,6 +246,7 @@ if [ "$WT_ORIGIN_DIR" != "$PROJ_REAL" ] \
     || [ "$(origin_normalize "$WT_ORIGIN")" != "$(origin_normalize "$PROJ_ORIGIN")" ]; }; then
   refuse "recorded worktree origin ($WT_ORIGIN) does not match the recorded project ($PROJ); the record's worktree and project disagree."
 fi
+fm_project_work_block_check "$FM_HOME" 'Herdr legacy repair' '' "$PROJ_REAL" "$WT_REAL" || exit 1
 
 # Clean-and-landed evidence: the same dirty allowances as teardown, then full
 # remote reachability or the shared landed predicates (bin/fm-work-landed-lib.sh).

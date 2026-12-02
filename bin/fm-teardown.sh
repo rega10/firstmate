@@ -2630,6 +2630,8 @@ EOF
     echo "REFUSED: unsafe $label removal target $home contains registered secondmate home $child_home for $child_id" >&2
     return 1
   fi
+  fm_project_work_block_check "$TEARDOWN_WORK_BLOCK_HOME" teardown '' "$abs_home_path" \
+    "$abs_home_path"/projects/* || return 1
   printf '%s\n' "$abs_home_path"
 }
 

@@ -1227,12 +1227,15 @@ An unreadable file, symlink, or malformed identity refuses the guarded operation
 
 Firstmate checks fetch and push identities on all configured remotes of the project and worker checkout, including those Git rewrites, and the destination of a pull request or merge request.
 List each identity used across separate clones, including fork and organization aliases where those clones do not share a remote identity.
+Firstmate matches custom SSH host aliases literally, so list every remote identity, including SSH host aliases, in the block file.
 A match refuses new and queued starts, relaunches, scout promotions, and guarded merges.
 Fleet sync, including startup refresh, reports a blocked clone as skipped before fetching and continues to other clones.
 Task cleanup and review diffs that need to fetch also refuse to write to blocked repositories.
+Secondmate retirement preserves blocked project clones, and Herdr legacy repair refuses blocked repositories before checking landed work.
 Repository reads remain available.
 
 The primary and its local secondmates read the root home's file directly, even when `FM_CONFIG_OVERRIDE` is set.
+A local secondmate home without a parent record must establish its binding before it can rely on the block.
 Remote secondmates use the copy delivered by [configuration inheritance](../.agents/skills/secondmate-provisioning/SKILL.md).
 Before relying on the block, confirm that the relevant homes run code that enforces it and that each remote home has received the declaration.
 Before handoff, drain active workers, validation, and queued forge merges.

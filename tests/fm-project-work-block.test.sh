@@ -255,6 +255,67 @@ test_review_and_cleanup_preserve_repository() {
   pass 'review and cleanup preserve refs and the retained task while the repository is blocked'
 }
 
+test_local_review_reads_blocked_repository() {
+  local project="$TMP_ROOT/local-review" wt="$TMP_ROOT/local-review-worker" refs out
+  fm_git_init_commit "$project"
+  git -C "$project" remote add upstream git@github.com:example/first-project.git
+  git -C "$project" worktree add -q -b fm/local-review "$wt"
+  printf '%s\n' 'locally reviewed content' > "$wt/review.txt"
+  git -C "$wt" add review.txt
+  git -C "$wt" commit -qm 'Add local review content'
+  fm_write_meta "$HOME_DIR/state/local-review.meta" 'branch=fm/local-review' "project=$project" "worktree=$wt"
+  refs=$(git -C "$wt" show-ref)
+  out=$(FM_HOME="$HOME_DIR" bash "$ROOT/bin/fm-review-diff.sh" local-review 2>&1) ||
+    fail "review should read a blocked repository when no fetch is needed: $out"
+  assert_contains "$out" '+locally reviewed content' 'review did not show the local change'
+  [ "$(git -C "$wt" show-ref)" = "$refs" ] || fail 'read-only review changed repository refs'
+  pass 'Firstmate reviews local changes in a blocked repository without changing refs'
+}
+
+test_retirement_preserves_idle_project_clones() {
+  local scope primary mate owner project out rc
+  for scope in direct descendant; do
+    primary="$TMP_ROOT/retire-primary-$scope"
+    mate="$TMP_ROOT/retire-mate-$scope"
+    fm_test_spawn_home "$primary" codex
+    fm_test_spawn_home "$mate" codex
+    git init -q "$mate"
+    printf '%s\n' retire > "$mate/.fm-secondmate-home"
+    printf '%s\n' schema=fm-secondmate-parent.v1 route=local "parent_home=$primary" > "$mate/.fm-secondmate-parent"
+    fm_write_secondmate_meta "$primary/state/retire.meta" "$mate"
+    set -- retire
+    owner=$mate
+    if [ "$scope" = descendant ]; then
+      set -- retire --force
+      owner="$mate/child-home"
+      fm_test_spawn_home "$owner" codex
+      git init -q "$owner"
+      printf '%s\n' child > "$owner/.fm-secondmate-home"
+      printf '%s\n' schema=fm-secondmate-parent.v1 route=local "parent_home=$mate" > "$owner/.fm-secondmate-parent"
+      fm_write_secondmate_meta "$mate/state/child.meta" "$owner"
+    fi
+    project="$owner/projects/idle-clone"
+    fm_git_init_commit "$project"
+    git -C "$project" remote add origin git@github.com:example/idle-clone.git
+    printf '%s\n' github.com/example/idle-clone > "$primary/config/project-work-block"
+
+    rc=0
+    out=$(FM_HOME="$primary" FM_ROOT_OVERRIDE="$primary" HOME="$primary" FM_TEARDOWN_GUARD_DONE=1 \
+      PATH="$FAKEBIN:$PATH" bash "$ROOT/bin/fm-teardown.sh" "$@" 2>&1) || rc=$?
+    [ -d "$project/.git" ] || fail "$scope retirement removed a blocked project clone"
+    expect_code 1 "$rc" "$scope retirement should refuse: $out"
+    assert_contains "$out" 'teardown refused: repository github.com/example/idle-clone' "$scope retirement missed the block"
+    [ -f "$primary/state/retire.meta" ] || fail "$scope retirement removed the task record"
+
+    rm "$primary/config/project-work-block"
+    out=$(FM_HOME="$primary" FM_ROOT_OVERRIDE="$primary" HOME="$primary" FM_TEARDOWN_GUARD_DONE=1 \
+      PATH="$FAKEBIN:$PATH" bash "$ROOT/bin/fm-teardown.sh" "$@" 2>&1) ||
+      fail "$scope retirement did not resume after handoff: $out"
+    [ ! -e "$mate" ] || fail "$scope retirement left the returned home in place"
+  done
+  pass 'direct and forced descendant retirement preserve idle blocked clones until handoff ends'
+}
+
 test_routed_homes_and_persistence() {
   local mate="$TMP_ROOT/mate" remote="$TMP_ROOT/remote" out rc=0 wt="$TMP_ROOT/routed-worker"
   local alternate="$TMP_ROOT/alternate-config" block="$HOME_DIR/config/project-work-block"
@@ -309,8 +370,7 @@ SH
     bash "$ROOT/bin/fm-remote-inherit-push.sh" remote-block 2 >/dev/null || fail 'remote inheritance refused to clear the block'
   mv "$block.saved" "$block"
   [ ! -e "$remote/config/project-work-block" ] || fail 'remote inheritance kept the removed block'
-  git -C "$HOME_DIR/projects/first-project" log -1 --format=%s | grep -q . || fail 'the blocked project could not be read'
-  pass 'local and remote routed homes retain the block across independent processes and allow reads'
+  pass 'local and remote routed homes retain the block across independent processes'
 }
 
 test_invalid_block_refuses_work() {
@@ -371,6 +431,8 @@ test_promotion
 test_pr_merge
 test_local_merge
 test_review_and_cleanup_preserve_repository
+test_local_review_reads_blocked_repository
+test_retirement_preserves_idle_project_clones
 test_routed_homes_and_persistence
 test_invalid_block_refuses_work
 test_relaunch_refuses_before_stopping
