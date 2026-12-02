@@ -1249,6 +1249,7 @@ Confirm each applicable remote home received the update before you resume work t
 - A local secondmate home without a parent record must establish its binding before it can rely on the block.
 - Firstmate matches custom SSH host aliases literally, so list every remote identity, including SSH host aliases, in the block file.
 - The block cannot match remotes that use IPv6 addresses or hostnames containing underscores.
+- HTTP(S) remotes with `.` or `..` path segments can evade the block even when Git resolves them to a listed repository.
 - Git operations that recurse into submodules can update a blocked submodule from an unblocked parent repository.
 - When a blocked identity appears only in the allocated checkout, the allocator can write before Firstmate discovers it and cleanup can write after Firstmate refuses the launch.
 - A GitLab merge request targeting an unblocked repository can update or delete a branch in a blocked source fork.
