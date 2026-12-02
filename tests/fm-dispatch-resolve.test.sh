@@ -1005,4 +1005,97 @@ expect_code 0 "$code" "--help exits 0"
 assert_contains "$out" 'Usage:' "--help prints usage"
 pass "configuration errors exit 2 before any network call"
 
+# --- live load: running workers lower their provider's spendPriority ---------
+# A fake tmux lists the live windows and names each pane's tty after its
+# window, and a fake ps reports the foreground command for that tty, so the
+# recovery-grade liveness helper sees a real agent name in a listed window.
+cat > "$FAKEBIN/tmux" <<'SH'
+#!/usr/bin/env bash
+set -u
+target=''
+args=("$@")
+for ((i = 0; i < ${#args[@]}; i++)); do
+  [ "${args[$i]}" = -t ] && target=${args[$((i + 1))]:-}
+done
+case "${1:-}" in
+  list-windows) printf '%s\n' ${FAKE_TMUX_WINDOWS:-} ;;
+  display-message) printf '/dev/%s\n' "${target#*:}" ;;
+  *) exit 1 ;;
+esac
+SH
+REAL_PS=$(command -v ps)
+cat > "$FAKEBIN/ps" <<SH
+#!/usr/bin/env bash
+set -u
+REAL_PS='$REAL_PS'
+SH
+cat >> "$FAKEBIN/ps" <<'SH'
+if [ "${1:-}" = -t ]; then
+  for pair in ${FAKE_PANE_COMMS:-}; do
+    [ "${pair%%=*}" = "$2" ] && printf '4242 4242 4242 %s\n' "${pair#*=}"
+  done
+  exit 0
+fi
+exec "$REAL_PS" "$@"
+SH
+chmod +x "$FAKEBIN/tmux" "$FAKEBIN/ps"
+LIVE_QUOTA="$TMP_ROOT/live-quota.json"
+jq '.providers = [
+  (.providers[] | select(.provider == "codex") | .quotaSemantics.effectiveAvailability[0] |=
+    (.effectivePercentRemaining = 70 | .runway.status = "through_reset" | .selection.spendPriority = 0.89)),
+  {provider: "grok", state: {status: "fresh"}, quotaSemantics: {status: "known", effectiveAvailability: [
+    {scope: "all_products", status: "known", effectivePercentRemaining: 80, runway: {status: "through_reset"}, selection: {spendPriority: 1.04}}]}}]' \
+  "$QUOTA" > "$LIVE_QUOTA"
+jq '.rules[3].use = [{harness: "codex", model: "gpt-5.6-sol", effort: "high"}, {harness: "grok", model: "grok-4.7", effort: "high"}]' \
+  "$BASE_RULES" > "$RULES"
+write_live_meta() {  # <task-id> <harness>
+  mkdir -p "$HOME_DIR/state"
+  printf 'window=fmtest:fm-%s\nharness=%s\nkind=ship\n' "$1" "$2" > "$HOME_DIR/state/$1.meta"
+}
+run_live() {  # <live windows> <pane comms>
+  reset_log
+  write_response "$RESPONSE" rule_4 0.9
+  FAKE_TMUX_WINDOWS=$1 FAKE_PANE_COMMS=$2 TYPESAFE_API_KEY=$KEY QUOTA_AXI_FIXTURE="$LIVE_QUOTA" \
+    run code out err "$BRIEF" --project pager
+  expect_code 0 "$code" "live-load case exits 0"
+  assert_contains "$out" '  status: clear' "live-load case resolves"
+}
+
+write_live_meta grok-live grok
+run_live fm-grok-live fm-grok-live=grok
+assert_contains "$out" '  live_workers: grok=1  penalty=0.25 per worker' "the live grok worker is counted"
+assert_contains "$out" 'candidate: grok:grok-4.7  provider=grok  scope=all_products  remaining=80%  spendPriority=1.04  live=1  ranked=0.79' "grok shows its live load and ranked score"
+assert_contains "$out" "  profile: --harness 'codex' --model 'gpt-5.6-sol' --effort 'high'" "one live grok worker lowers grok (1.04 - 0.25) below codex (0.89)"
+pass "live load: a live grok worker lowers grok below codex"
+
+run_live '' ''
+assert_contains "$out" '  live_workers: none counted  penalty=0.25 per worker' "a stopped worker is not counted"
+assert_contains "$out" "  profile: --harness 'grok' --model 'grok-4.7' --effort 'high'" "grok keeps its unpenalized lead once its worker stopped"
+pass "live load: a stopped worker does not count"
+rm -f "$HOME_DIR/state/grok-live.meta"
+
+write_live_meta pi-live pi
+run_live fm-pi-live fm-pi-live=pi
+assert_contains "$out" '  live_workers: none counted  penalty=0.25 per worker' "an unproven provider adds nothing"
+assert_contains "$out" '  live_not_counted: pi-live (pi launch names no provider)' "the unproven worker is listed as not counted"
+assert_contains "$out" "  profile: --harness 'grok' --model 'grok-4.7' --effort 'high'" "grok keeps its lead beside an unproven worker"
+pass "live load: a live worker with no proven provider adds nothing"
+
+TIED_QUOTA="$TMP_ROOT/tied-quota.json"
+jq '(.providers[] | select(.provider == "codex").quotaSemantics.effectiveAvailability[0].selection.spendPriority) = 0.10 |
+    (.providers[] | select(.provider == "grok").quotaSemantics.effectiveAvailability[0].selection.spendPriority) = 0.35' \
+  "$LIVE_QUOTA" > "$TIED_QUOTA"
+write_live_meta grok-live grok
+FAKE_TMUX_WINDOWS=fm-grok-live FAKE_PANE_COMMS=fm-grok-live=grok TYPESAFE_API_KEY=$KEY QUOTA_AXI_FIXTURE="$TIED_QUOTA" \
+  run code out err "$BRIEF" --project pager
+expect_code 0 "$code" "live-load tie exits 0"
+assert_contains "$out" '  status: escalate' "0.35 minus 0.25 ties 0.10"
+assert_contains "$out" '  reason: genuine spendPriority tie' "the resolver reports the tie"
+assert_contains "$out" 'live=1  ranked=0.1  runway=' "the resolver shows the adjusted score used for the tie"
+assert_not_contains "$out" '  profile:' "the resolver does not pick a winner on a tie"
+pass "live load: a penalized score can tie an unpenalized score"
+
+rm -rf "$HOME_DIR/state" "$FAKEBIN/tmux" "$FAKEBIN/ps"
+cp "$BASE_RULES" "$RULES"
+
 printf '# all fm-dispatch-resolve tests passed\n'

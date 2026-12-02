@@ -109,9 +109,29 @@ A high `spendPriority` on a nearly empty window that will exhaust soon must not 
 Unknown or unmeasurable runway stays eligible with disclosed uncertainty and is never assumed to pass.
 Do not invent a generic percentage floor, and honor an explicit captain floor for a candidate when one exists.
 
+## Live load
+
+A quota snapshot shows only what is left at this moment, not the work already running, so the ranker also counts this home's live workers per provider.
+At each intake, read the JSON output of `bin/fm-live-workers.sh` once beside the one quota snapshot.
+The script header owns the liveness check, provider attribution, and per-worker penalty.
+A worker counts only where its launch proves the provider: a single-provider harness such as Grok or Claude counts against that provider, and a multi-provider harness such as Pi counts only when its launch named the provider.
+A worker it lists as not counted adds nothing.
+For a candidate with counted workers, subtract the printed penalty once per worker from its `spendPriority` and round the adjusted score to four decimal places.
+Use that same score for ranking, ties, and display, and use the original `spendPriority` when the count is zero.
+The penalty only reorders candidates that already passed every gate above; it never makes a candidate ineligible, never changes the reasoning class, and never replaces a gate.
+Show each provider's live count, the penalty, and each candidate's adjusted value in the rationale.
+Resolve a quota-ranked choice at each task's own intake, right before that task's spawn, so earlier launches can contribute to the count.
+
+### Known limits
+
+Only this home's workers count, even when other homes share the same provider's quota.
+For a multi-provider worker, only a recorded `account_provider` that exactly matches a resolver provider name affects ranking, so routes such as Pi's `openai-codex` or an OpenCode `--model` pin add no load to a resolver provider.
+Only workers with proven liveness count, and the helper lists workers whose backends report `unverified` (every backend except tmux and Herdr) as not counted.
+A quota-ranked choice is fresh at the task's intake, and a spawn retry after a capacity deferral reuses the recorded choice.
+
 ## Rank by spendPriority
 
-Among candidates that pass all three gates, pick the highest known `spendPriority`.
+Among candidates that pass all three gates, pick the highest known `spendPriority` after the [live-load](#live-load) adjustment.
 A higher known scalar is better: positive means paid allowance is on track to reach reset unused, `0` is exact utilization, and negative means overdrawn against the reset clock.
 Rank only from comparable known scalars.
 Never treat absent, `unknown`, or unmeasurable `spendPriority` as zero or as healthy; `0` means exact utilization, a different claim from unknown.
@@ -129,6 +149,6 @@ Genuine ties: stop and report every tied candidate for captain choice.
 Do not select by array order, harness name, or another arbitrary identity ordering.
 Report duplicate concrete profiles as a configuration error.
 
-Account for every candidate visibly before selecting or escalating, naming its catalog evidence, provider relation, applicable quota and authentication facts, remaining uncertainty, fit and reasoning class, `spendPriority`, and runway-versus-horizon result.
+Account for every candidate visibly before selecting or escalating, naming its catalog evidence, provider relation, applicable quota and authentication facts, remaining uncertainty, fit and reasoning class, `spendPriority` with its live-load adjustment, and runway-versus-horizon result.
 A blocked credential report must name `harness`, `model`, authentication surface, and concrete failure evidence; never emit a bare `Grok unauthenticated` statement.
 Never conclude with an unexplained "best quota" label.
