@@ -410,6 +410,11 @@ MD
 
   "${push[@]}" 3 >/dev/null || fail 'remote inheritance refused the block'
   cmp -s "$block" "$remote/config/project-work-block" || fail 'remote inheritance sent a different declaration'
+  rc=0
+  out=$(FM_HOME="$remote" bash "$ROOT/bin/fm-remote-inherit.sh" absent config/project-work-block 0 \
+    e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855 4 </dev/null 2>&1) || rc=$?
+  expect_code 1 "$rc" "the receiver must reject removing the block with absent: $out"
+  cmp -s "$block" "$remote/config/project-work-block" || fail 'the refused absent operation removed the block'
   printf '%s\n' schema=fm-secondmate-parent.v1 route=remote parent_host=fixture > "$remote/.fm-secondmate-parent"
   fm_test_spawn_brief "$remote" remote-route 'Start a task in the remote home.'
   rc=0

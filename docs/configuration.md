@@ -1250,7 +1250,7 @@ Confirm each applicable remote home received the update before you resume work t
 - Firstmate matches custom SSH host aliases literally, so list every remote identity, including SSH host aliases, in the block file.
 - The block cannot match remotes that use IPv6 addresses or hostnames containing underscores.
 - Git operations that recurse into submodules can update a blocked submodule from an unblocked parent repository.
-- The worktree allocator can write before Firstmate discovers a blocked identity that appears only in the allocated checkout.
+- When a blocked identity appears only in the allocated checkout, the allocator can write before Firstmate discovers it and cleanup can write after Firstmate refuses the launch.
 - A GitLab merge request targeting an unblocked repository can update or delete a branch in a blocked source fork.
 - Secondmate retirement checks only direct, non-hidden clones under `projects/`, so nested and alternate in-home project layouts fall outside the check.
 - A local mirror can hide a blocked identity if it appears outside the mirror's first effective `origin` fetch URL or beyond one mirror hop.

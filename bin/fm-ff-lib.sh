@@ -267,6 +267,10 @@ remote_inherit_failure_reason() { # <output>
   fi
 }
 
+remote_inherit_block_unconfirmed() { # <id> <output>
+  printf '%s\n' "$2" | grep -Fxq "error: remote handoff unconfirmed for $1: could not publish config/project-work-block"
+}
+
 dirty_status() {
   local dir=$1 ignore_seed_marker=${2:-no}
   if [ "$ignore_seed_marker" = yes ]; then
