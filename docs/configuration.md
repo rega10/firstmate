@@ -9,6 +9,7 @@ Start with the directory layout, then use the setting reference for the behavior
 | --- | --- |
 | Firstmate's code, private files, or project location | [FM_HOME](#fm_home) and [operational home layout](#operational-home-layout-and-state) |
 | Task windows and worker tools | [Runtime backend](#runtime-backend-configbackend--fm_backend) and [harness support](#harness-support) |
+| Blocking work on a repository | [Project work block](#project-work-block-configproject-work-block) |
 | Worker permissions, accounts, or environment | [Claude permission mode](#claude-permission-mode-configclaude-permission-mode), [worker account pin](#worker-account-pin-configclaude-account-configpi-account), [worker tool exclusions](#worker-tool-exclusions-configcrew-exclude-tools), and [worker launch environment](#worker-launch-environment-configlaunch-env-allowlist) |
 | Backlog, preferences, and memory | [Backlog backend](#backlog-backend-taskstoml--configbacklog-backend), [captain preferences](#captain-preferences-datacaptainmd--datacaptain-sharedmd), and [startup memory budget](#startup-memory-budget-configstartup-memory-budget) |
 | Supervision and presentation | [Pi supervision branch](#pi-supervision-branch), [supervision host](#supervision-host-configsupervision-host), and [Calm preference](#calm-preference-configcalm) |
@@ -1217,6 +1218,26 @@ Concrete non-Claude harness tokens never read the flag, resolve these executable
 Raw launch commands remain available only when the opt-in file is absent.
 Maintainer verification and the intentionally skipped live-secret checks are recorded in [`verification/claude-automic-vault.md`](verification/claude-automic-vault.md).
 
+## Project work block (config/project-work-block)
+
+List one case-insensitive repository identity per line in the root home's `config/project-work-block`, such as `github.com/owner/repository` or `gitlab.example/group/subgroup/repository`.
+An identity is the hostname plus the full project path, without credentials, a port, or a `.git` suffix.
+Empty lines and lines starting with `#` are ignored.
+An unreadable file, symlink, or malformed identity refuses the guarded operation.
+
+Firstmate checks fetch and push identities on all configured remotes of the project and worker checkout, including those Git rewrites, and the destination of a pull request or merge request.
+List each identity used across separate clones, including fork and organization aliases where those clones do not share a remote identity.
+A match refuses new and queued starts, relaunches, scout promotions, and guarded merges.
+Fleet sync, including startup refresh, reports a blocked clone as skipped before fetching and continues to other clones.
+Repository reads remain available.
+
+Local secondmates read the root home's file directly.
+Remote secondmates use the copy delivered by [configuration inheritance](../.agents/skills/secondmate-provisioning/SKILL.md).
+Before relying on the block, confirm that the relevant homes run code that enforces it and that each remote home has received the declaration.
+Drain active workers, validation, queued forge merges, and in-progress refresh or cleanup before handing off a repository.
+Manual Git commands and checkouts without a recognizable remote identity fall outside the block.
+To resume Firstmate work, remove the relevant identities and confirm the update has reached each applicable remote home.
+
 ## Project capacity (config/project-capacity)
 
 The optional local, gitignored `config/project-capacity` tells Firstmate how many workers a project can run at once on this machine, for a project whose machine-local resource - a heavy test suite, a local editor stack, a device - only serves a few workers at a time.
@@ -1534,6 +1555,7 @@ In a read-only session that did not get the fleet lock, the same line is advisor
 
 The locked session-start deferred network stage runs bootstrap's best-effort project clone refresh through `fm-fleet-sync.sh`; [`fm-bootstrap.sh`'s header](../bin/fm-bootstrap.sh) owns the exact clone-refresh overlap, liveness-before-convergence, per-mate concurrency, ordered diagnostic replay, and sequential-fallback contract.
 That startup refresh fetches only the clones named by a backlog item that is In flight or Queued, including held and blocked items, plus clones named by live task metadata, because each private-clone fetch can cost a separate credential approval; [`fm-fleet-sync.sh`'s header](../bin/fm-fleet-sync.sh) owns the selection.
+All refresh modes honor the [project work block](#project-work-block-configproject-work-block).
 A repo-less queued item is refreshed by `fm-spawn.sh` when it is dispatched, which is the normal on-demand refresh for work not yet started.
 A clone left out is refreshed when work on it is dispatched, after a merged PR, or by an explicit `fm-fleet-sync.sh <project>`, and its drift is reported then rather than at startup.
 The network-check report names how many clones were left out in one `BOOTSTRAP_INFO:` line, never a wake.

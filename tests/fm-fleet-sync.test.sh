@@ -730,6 +730,63 @@ test_bootstrap_relays_on_demand_summary_as_info() {
   pass "bootstrap refreshes only active clones and relays the summary as BOOTSTRAP_INFO"
 }
 
+test_project_work_block_skips_every_sync_entry() {
+  require_tasks_axi "startup project work block" || return 0
+  local home clone base out entry blocked_message
+  home=$(new_home)
+  seed_backlog "$home"
+  clone=$(build_pair "$home" handoff)
+  build_pair "$home" unrelated >/dev/null
+  backlog "$home" add t-handoff "queued work" --repo handoff
+  backlog "$home" add t-unrelated "queued work" --repo unrelated
+
+  # Keep fetch local and put both forge identities on the same checkout.
+  git -C "$clone" remote set-url --push origin https://github.com/rega10/handoff.git
+  git -C "$clone" remote add upstream git@github.com:rega10-lab/handoff.git
+  mkdir -p "$home/config"
+  printf '%s\n' github.com/rega10-lab/handoff > "$home/config/project-work-block"
+
+  base=$(head_sha "$clone")
+  git -C "$home/work-handoff" push -q origin HEAD:refs/heads/landed
+  git -C "$clone" fetch -q origin
+  git -C "$clone" branch -q --track landed origin/landed
+  git -C "$home/work-handoff" push -q origin --delete landed
+  advance_origin "$home" handoff C1
+  advance_origin "$home" unrelated C1
+  git -C "$clone" checkout -q --detach
+
+  blocked_message="handoff: skipped: repository github.com/rega10-lab/handoff has a project work block"
+  for entry in explicit sweep startup; do
+    case "$entry" in
+      explicit) out=$(run_sync "$home" "$clone") || fail "explicit sync failed" ;;
+      sweep)
+        out=$(run_sync "$home") || fail "full sweep failed"
+        assert_contains "$out" "unrelated: synced" "full sweep did not sync the unrelated clone"
+        advance_origin "$home" unrelated C2
+        ;;
+      startup)
+        out=$(FM_HOME="$home" FM_ROOT_OVERRIDE="$ROOT" "$ROOT/bin/fm-bootstrap.sh" 2>/dev/null)
+        assert_contains "$out" "BOOTSTRAP_INFO: project clone refresh: $blocked_message" \
+          "startup did not relay the expected skip"
+        [ "$(head_sha "$home/projects/unrelated")" = "$(head_sha "$home/work-unrelated")" ] \
+          || fail "startup did not update the unrelated clone"
+        ;;
+    esac
+    assert_contains "$out" "$blocked_message" "$entry sync did not report the blocked alias"
+    [ "$(git -C "$clone" rev-parse origin/main)" = "$base" ] || fail "$entry fetched the blocked clone"
+    git -C "$clone" show-ref --verify --quiet refs/remotes/origin/landed || fail "$entry pruned a blocked tracking ref"
+    git -C "$clone" show-ref --verify --quiet refs/heads/landed || fail "$entry pruned a blocked local branch"
+    ! git -C "$clone" symbolic-ref --quiet HEAD || fail "$entry reattached the blocked clone"
+    [ "$(git -C "$clone" rev-parse main)" = "$base" ] || fail "$entry fast-forwarded a blocked branch"
+  done
+
+  rm "$home/config/project-work-block"
+  out=$(run_sync "$home" "$clone")
+  assert_contains "$out" "handoff: recovered: re-attached main, synced" "clearing the block did not resume sync"
+  assert_contains "$out" "handoff: pruned landed" "clearing the block did not resume pruning"
+  pass "startup, explicit sync, and the full sweep skip a blocked alias before Git writes"
+}
+
 # --- packed-refs.lock guard tests -------------------------------------------
 
 test_orphaned_stale_packed_refs_lock_recovers() {
@@ -970,6 +1027,7 @@ test_active_only_refreshes_repo_less_inflight_task_project
 test_active_only_manual_backend_refreshes_every_clone_silently
 test_active_only_unreadable_backlog_refreshes_every_clone
 test_bootstrap_relays_on_demand_summary_as_info
+test_project_work_block_skips_every_sync_entry
 test_orphaned_stale_packed_refs_lock_recovers
 test_live_packed_refs_lock_is_never_removed
 test_live_git_cwd_in_clone_dir_blocks_removal

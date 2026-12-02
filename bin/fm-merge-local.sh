@@ -39,6 +39,8 @@ META="$STATE/$ID.meta"
 
 # shellcheck source=bin/fm-wake-lib.sh
 . "$SCRIPT_DIR/fm-wake-lib.sh"
+# shellcheck source=bin/fm-project-work-block-lib.sh
+. "$SCRIPT_DIR/fm-project-work-block-lib.sh"
 "$FM_ROOT/bin/fm-guard.sh" || true
 # Role partition: landing local-only work is MAIN-owned; the Pi supervision
 # branch reports readiness and never lands (contract: bin/fm-lease-lib.sh;
@@ -75,6 +77,8 @@ if [ "$FM_BACKLOG_META_SPAWN_GEN" != "$MERGE_EXPECTED_SPAWN_GEN" ]; then
 fi
 
 PROJ=$(grep '^project=' "$META" | cut -d= -f2-)
+WORKTREE=$(sed -n 's/^worktree=//p' "$META" | head -n 1)
+fm_project_work_block_check "$FM_HOME" "${FM_CONFIG_OVERRIDE:-$FM_HOME/config}" 'local merge' '' "$PROJ" "$WORKTREE" || exit 1
 MODE=$(grep '^mode=' "$META" | cut -d= -f2- || true)
 [ "$MODE" = local-only ] || { echo "error: task $ID is mode=$MODE, not local-only; merge PR tasks with bin/fm-pr-merge.sh <id> <PR url> after approval" >&2; exit 1; }
 
@@ -135,6 +139,7 @@ case "$hold_status" in
     exit 1
     ;;
 esac
+fm_project_work_block_check "$FM_HOME" "${FM_CONFIG_OVERRIDE:-$FM_HOME/config}" 'local merge' '' "$PROJ" "$WORKTREE" || exit 1
 merge_status=0
 git -C "$PROJ" merge --ff-only "$BRANCH" >/dev/null || merge_status=$?
 fm_lock_release "$MERGE_CONTROL_LOCK" || true

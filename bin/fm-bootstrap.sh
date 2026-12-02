@@ -323,13 +323,13 @@ fleet_sync_bootstrap_timeout() {
   echo "$timeout"
 }
 
-# fleet_sync_relay_info <line>: relay fm-fleet-sync.sh's --active-only summary
-# lines as no-action facts and fail for every other line, so both relays below
-# classify them the same way and neither can turn them into a FLEET_SYNC alarm.
+# fleet_sync_relay_info <line>: relay intentional skips as no-action facts.
+# Other lines return 1 for the caller to classify.
 fleet_sync_relay_info() {
   case "$1" in
     'fleet: on demand: '*) echo "BOOTSTRAP_INFO: project clone refresh: ${1#fleet: on demand: }" ;;
     'fleet: refreshing every clone: '*) echo "BOOTSTRAP_INFO: project clone refresh covered every clone: ${1#fleet: refreshing every clone: }" ;;
+    *': skipped: repository '*' has a project work block') echo "BOOTSTRAP_INFO: project clone refresh: $1" ;;
     *) return 1 ;;
   esac
 }

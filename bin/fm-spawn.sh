@@ -695,6 +695,8 @@ fi
 . "$SCRIPT_DIR/fm-ff-lib.sh"
 # shellcheck source=bin/fm-wake-lib.sh
 . "$SCRIPT_DIR/fm-wake-lib.sh"
+# shellcheck source=bin/fm-project-work-block-lib.sh
+. "$SCRIPT_DIR/fm-project-work-block-lib.sh"
 # shellcheck source=bin/fm-classify-lib.sh
 . "$SCRIPT_DIR/fm-classify-lib.sh"
 fm_backlog_directory_present "$STATE" "state directory" || {
@@ -1858,6 +1860,10 @@ if [ "$RELAUNCH" -eq 1 ]; then
   if [ -n "$(fm_meta_get "$RELAUNCH_META" treehouse_retiring_worktree)" ]; then
     echo "error: task $ID has a pending Treehouse return; retry teardown before spawning it again" >&2
     exit 1
+  fi
+  if [ "$(fm_meta_get "$RELAUNCH_META" kind)" != secondmate ]; then
+    fm_project_work_block_check "$FM_HOME" "$CONFIG" relaunch '' \
+      "$(fm_meta_get "$RELAUNCH_META" project)" "$(fm_meta_get "$RELAUNCH_META" worktree)" || exit 1
   fi
   fm_backend_validate_task_endpoint "$RELAUNCH_META" "$ID" || exit 1
   BACKEND=$FM_BACKEND_VALIDATED_BACKEND
@@ -3327,6 +3333,9 @@ else
   PROJ_ABS="$(cd "$(resolve_project_dir_arg "$PROJ")" && pwd)"
   WT=""
   BRIEF="$DATA/$ID/brief.md"
+  if [ "$RELAUNCH" -eq 0 ]; then
+    fm_project_work_block_check "$FM_HOME" "$CONFIG" spawn '' "$PROJ_ABS" || exit 1
+  fi
 fi
 # Project capacity admission (bin/fm-project-capacity-lib.sh owns the
 # declaration, what holds a place, and why this is race-safe). A fresh worker
@@ -3651,6 +3660,7 @@ validate_spawn_worktree() { # <source> <inspect-target>
     echo "error: $source did not yield an isolated worktree (resolved '$WT'; worktree root '${SPAWN_WT_TOP:-none}'; spawning project '$PROJ_ABS'; $SPAWN_WT_REASON); refusing to launch to avoid tangling the primary checkout. Inspect target $inspect_target" >&2
     exit 1
   fi
+  fm_project_work_block_check "$FM_HOME" "$CONFIG" spawn '' "$PROJ_ABS" "$WT" || exit 1
 }
 
 refuse_recorded_spawn_worktree() { # [<returned-worktree>]; absent checks the pool before acquisition

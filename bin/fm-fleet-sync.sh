@@ -15,6 +15,7 @@
 # and fetch failures. A project whose registry entry bin/fm-project-mode.sh
 # refuses is skipped too, naming that command so its refusal is readable, rather
 # than synced under a guessed posture.
+# All entry points skip clones with a project work block before any Git write.
 # A candidate under projects/ must be the root of its own work tree: git discovery
 # walks up, so a plain nested directory would otherwise resolve to the enclosing
 # repository (the firstmate checkout) and be synced under that directory's label.
@@ -71,6 +72,10 @@ PROJECTS="${FM_PROJECTS_OVERRIDE:-$FM_HOME/projects}"
 . "$SCRIPT_DIR/fm-tasks-axi-lib.sh"
 # shellcheck source=bin/fm-backlog-transition-lib.sh
 . "$SCRIPT_DIR/fm-backlog-transition-lib.sh"
+# shellcheck source=bin/fm-wake-lib.sh
+. "$SCRIPT_DIR/fm-wake-lib.sh"
+# shellcheck source=bin/fm-project-work-block-lib.sh
+. "$SCRIPT_DIR/fm-project-work-block-lib.sh"
 FM_LOCK_LOG_PREFIX=fleet-sync
 "$FM_ROOT/bin/fm-guard.sh" || true
 
@@ -326,6 +331,7 @@ report_stuck() {
 }
 
 sync_project() {
+  local block_reason
   PROJ=$1
   label=$(project_label)
 
@@ -368,6 +374,10 @@ sync_project() {
     return 0
   fi
 
+  if ! block_reason=$(fm_project_work_block_check "$FM_HOME" "${FM_CONFIG_OVERRIDE:-$FM_HOME/config}" 'fleet sync' '' "$PROJ" 2>&1); then
+    echo "$label: skipped: ${block_reason#error: fleet sync refused: }"
+    return 0
+  fi
   if ! fetch_with_packed_refs_lock_guard; then
     reason="fetch failed"
     if [ -n "$FETCH_OUTPUT" ]; then
