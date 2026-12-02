@@ -657,8 +657,11 @@ secondmate_sync() {
       echo "SECONDMATE_SYNC: secondmate $id: skipped: remote inheritance failed on $remote_host: $(remote_inherit_failure_reason "$inherit_out")"
       if ! remote_inherit_block_unconfirmed "$id" "$inherit_out"; then
         nudge_allowed=0
-      elif printf '%s\n' "$inherit_out" | grep -Fxq "pushed: $FM_SHARED_CAPTAIN_REL"; then
+      elif [ "$remote_pending" -eq 1 ] ||
+           printf '%s\n' "$inherit_out" | grep -Fxq -e "pushed: $FM_SHARED_CAPTAIN_REL" -e "removed: $FM_SHARED_CAPTAIN_REL"; then
         nudge_allowed=1
+      elif [ "$nudge_allowed" -eq 0 ] && ! printf '%s\n' "$inherit_out" | grep -Eq '^(pushed|removed):'; then
+        rm -f "$remote_marker"
       fi
     fi
     if printf '%s\n' "$inherit_out" | grep -Eq '^(pushed|removed):'; then nudge_needed=1; fi

@@ -1202,8 +1202,6 @@ if [ "$KIND" = secondmate ]; then
     TEARDOWN_WORK_BLOCK_HOME=$block_home
   fi
 fi
-fm_project_work_block_check "$TEARDOWN_WORK_BLOCK_HOME" teardown '' "$PROJ" "$WT" "$HOME_PATH" \
-  "$(fm_meta_get "$META" treehouse_retiring_worktree)" || exit 1
 MODE=$(grep '^mode=' "$META" | cut -d= -f2- || true)
 [ -n "$MODE" ] || MODE=no-mistakes
 BASE_BRANCH=$(grep '^base_branch=' "$META" | cut -d= -f2- || true)
@@ -2920,7 +2918,7 @@ preflight_descendant_task_locks() {
 }
 
 preflight_descendant_treehouse_slots() {
-  local i state task_id meta backend target worktree project lock_path held owner_rc
+  local i state task_id meta backend target worktree project lock_path held owner_rc retiring_worktree slot lease_id
   for ((i=0; i < ${#DESCENDANT_TASK_IDS[@]}; i++)); do
     state=${DESCENDANT_TASK_STATES[$i]}
     task_id=${DESCENDANT_TASK_IDS[$i]}
@@ -2962,28 +2960,29 @@ preflight_descendant_treehouse_slots() {
     meta="$state/$task_id.meta"
     backend=$(fm_backend_of_meta "$meta")
     worktree=$(meta_value "$meta" worktree)
-    [ -n "$worktree" ] || worktree=$(meta_value "$meta" treehouse_retiring_worktree)
+    retiring_worktree=$(meta_value "$meta" treehouse_retiring_worktree)
+    slot=${worktree:-$retiring_worktree}
     project=$(meta_value "$meta" project)
-    if [ "$backend" = orca ]; then
-      continue
+    if [ "$backend" != orca ] && fm_treehouse_pool_slot "$project" "$slot"; then
+      fm_backend_validate_task_endpoint "$meta" "$task_id" || return 1
+      teardown_validate_treehouse_lease_record "$meta" "$project" || return 1
+      lease_id=$(meta_value "$meta" treehouse_lease_id)
+      if [ -z "$retiring_worktree" ] || [ -z "$lease_id" ] || [ "$FM_TREEHOUSE_SLOT_LEASE_ID" = "$lease_id" ]; then
+        require_exclusive_worktree_slot_record "$meta" "$task_id" "$state" "$slot" || return 1
+        owner_rc=0
+        require_owned_worktree_slot_record "$task_id" "$slot" || owner_rc=$?
+        case "$owner_rc" in
+          0) ;;
+          "$TEARDOWN_SLOT_REASSIGNED_RC")
+            if [ -n "$worktree" ] && [ "${DESCENDANT_TASK_KINDS[$i]}" != secondmate ]; then
+              continue
+            fi
+            ;;
+          *) return 1 ;;
+        esac
+      fi
     fi
-    if ! fm_treehouse_pool_slot "$project" "$worktree"; then
-      continue
-    fi
-    fm_backend_validate_task_endpoint "$meta" "$task_id" || return 1
-    teardown_validate_treehouse_lease_record "$meta" "$project" || return 1
-    if [ -n "$(meta_value "$meta" treehouse_retiring_worktree)" ] &&
-      [ -n "$(meta_value "$meta" treehouse_lease_id)" ] &&
-      [ "$FM_TREEHOUSE_SLOT_LEASE_ID" != "$(meta_value "$meta" treehouse_lease_id)" ]; then
-      continue
-    fi
-    require_exclusive_worktree_slot_record "$meta" "$task_id" "$state" "$worktree" || return 1
-    owner_rc=0
-    require_owned_worktree_slot_record "$task_id" "$worktree" || owner_rc=$?
-    case "$owner_rc" in
-      0|"$TEARDOWN_SLOT_REASSIGNED_RC") ;;
-      *) return 1 ;;
-    esac
+    fm_project_work_block_check "$TEARDOWN_WORK_BLOCK_HOME" teardown '' "$project" "$worktree" "$retiring_worktree" || return 1
   done
 }
 
@@ -2999,8 +2998,6 @@ validate_firstmate_home_children_removal() {
     validate_pr_poll_cleanup "$sub_state" "$child_id" || return 1
     child_wt=$(meta_value "$child_meta" worktree)
     child_proj=$(meta_value "$child_meta" project)
-    fm_project_work_block_check "$TEARDOWN_WORK_BLOCK_HOME" teardown '' "$child_proj" "$child_wt" \
-      "$(fm_meta_get "$child_meta" treehouse_retiring_worktree)" || return 1
     child_kind=$(meta_value "$child_meta" kind)
     [ -n "$child_kind" ] || child_kind=ship
     child_backend=$(fm_backend_of_meta "$child_meta")
@@ -3342,6 +3339,10 @@ remove_secondmate_registry_entry() {
 
 require_exclusive_task_worktree_slot || exit 1
 require_owned_task_worktree_slot || exit 1
+if [ "$BACKEND" = orca ] || teardown_owns_worktree; then
+  fm_project_work_block_check "$TEARDOWN_WORK_BLOCK_HOME" teardown '' "$PROJ" "$WT" "$HOME_PATH" \
+    "$(fm_meta_get "$META" treehouse_retiring_worktree)" || exit 1
+fi
 
 validate_pr_poll_cleanup "$STATE" "$ID" || exit 1
 
@@ -3874,7 +3875,7 @@ else
 fi
 fm_lock_release "$META_LOCK"
 META_LOCK_HELD=0
-if [ "$KIND" != scout ] && [ "$KIND" != secondmate ] && [ "$MODE" != local-only ]; then
+if [ "$KIND" != scout ] && [ "$KIND" != secondmate ] && [ "$MODE" != local-only ] && teardown_owns_worktree; then
   "$FM_ROOT/bin/fm-fleet-sync.sh" "$PROJ" || true
 fi
 # A secondmate retirement may remove the home containing an overridden control
