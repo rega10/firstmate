@@ -29,11 +29,6 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 FM_ROOT="${FM_ROOT_OVERRIDE:-$(cd "$SCRIPT_DIR/.." && pwd)}"
 FM_HOME="${FM_HOME:-${FM_ROOT_OVERRIDE:-$FM_ROOT}}"
 STATE="${FM_STATE_OVERRIDE:-$FM_HOME/state}"
-# shellcheck source=bin/fm-wake-lib.sh
-. "$SCRIPT_DIR/fm-wake-lib.sh"
-# shellcheck source=bin/fm-project-work-block-lib.sh
-. "$SCRIPT_DIR/fm-project-work-block-lib.sh"
-"$FM_ROOT/bin/fm-guard.sh" || true
 
 usage() {
   echo "usage: fm-review-diff.sh <task-id> [--stat]" >&2
@@ -153,6 +148,11 @@ if git -C "$PROJ" remote get-url origin >/dev/null 2>&1; then
   BASE="origin/$DEFAULT"
 fi
 if [ -n "$PR_FETCH_NUMBER" ] || [ "$BASE" != "$DEFAULT" ]; then
+  # shellcheck source=bin/fm-path-lib.sh
+  . "$SCRIPT_DIR/fm-path-lib.sh"
+  # shellcheck source=bin/fm-project-work-block-lib.sh
+  . "$SCRIPT_DIR/fm-project-work-block-lib.sh"
+  "$FM_ROOT/bin/fm-guard.sh" || true
   fm_project_work_block_check "$FM_HOME" 'review diff' '' "$PROJ" "$WT" || exit 1
 fi
 COMPARE_REF=$BRANCH

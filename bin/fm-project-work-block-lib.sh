@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Enforce config/project-work-block against the checkouts and forge destination
-# of a write operation. Callers source fm-wake-lib.sh for root-home resolution.
+# of a write operation. Callers load the path helpers directly or through fm-wake-lib.sh.
 
 fm_project_work_block_decode_url() {
   if [[ "$1" != *%* ]]; then
