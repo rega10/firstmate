@@ -1229,12 +1229,14 @@ Firstmate checks fetch and push identities on all configured remotes of the proj
 List each identity used across separate clones, including fork and organization aliases where those clones do not share a remote identity.
 A match refuses new and queued starts, relaunches, scout promotions, and guarded merges.
 Fleet sync, including startup refresh, reports a blocked clone as skipped before fetching and continues to other clones.
+Task cleanup and review diffs that need to fetch also refuse to write to blocked repositories.
 Repository reads remain available.
 
-Local secondmates read the root home's file directly.
+The primary and its local secondmates read the root home's file directly, even when `FM_CONFIG_OVERRIDE` is set.
 Remote secondmates use the copy delivered by [configuration inheritance](../.agents/skills/secondmate-provisioning/SKILL.md).
 Before relying on the block, confirm that the relevant homes run code that enforces it and that each remote home has received the declaration.
-Drain active workers, validation, queued forge merges, and in-progress refresh or cleanup before handing off a repository.
+Before handoff, drain active workers, validation, and queued forge merges.
+Let any refresh or cleanup that already started finish before handoff.
 Manual Git commands and checkouts without a recognizable remote identity fall outside the block.
 To resume Firstmate work, remove the relevant identities and confirm the update has reached each applicable remote home.
 

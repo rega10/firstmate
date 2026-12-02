@@ -158,6 +158,10 @@ add_gh_mocks() {
   write_github_live_json "$case_dir" "$head"
   cat > "$case_dir/fakebin/gh-axi" <<'SH'
 #!/usr/bin/env bash
+if [ -n "${FM_TEST_WRONG_GH_HOST_LOG:-}" ] && [ "${GH_HOST:-}" != github.com ]; then
+  printf 'gh-axi %s: %s\n' "$*" "${GH_HOST:-}" >> "$FM_TEST_WRONG_GH_HOST_LOG"
+  exit 88
+fi
 printf '%s\n' "$*" >> "$FM_TEST_GH_AXI_LOG"
 case "${1:-} ${2:-}" in
   "pr view")
@@ -169,6 +173,10 @@ exit 0
 SH
   cat > "$case_dir/fakebin/gh" <<'SH'
 #!/usr/bin/env bash
+if [ -n "${FM_TEST_WRONG_GH_HOST_LOG:-}" ] && [ "${GH_HOST:-}" != github.com ]; then
+  printf 'gh %s: %s\n' "$*" "${GH_HOST:-}" >> "$FM_TEST_WRONG_GH_HOST_LOG"
+  exit 88
+fi
 printf '%s\n' "$*" >> "$FM_TEST_GH_LOG"
 case "${1:-} ${2:-}" in
   "pr view")
@@ -583,12 +591,14 @@ test_github_merged_outcome_is_verified() {
   : > "$case_dir/gh-axi.log"
 
   set +e
-  run_pr_merge "$case_dir" task-x1 https://github.com/example/repo/pull/51 \
+  GH_HOST=enterprise.example FM_TEST_WRONG_GH_HOST_LOG="$case_dir/wrong-host" \
+    run_pr_merge "$case_dir" task-x1 https://github.com/example/repo/pull/51 \
     > "$case_dir/stdout" 2> "$case_dir/stderr"
   rc=$?
   set -e
 
   expect_code 0 "$rc" "github-verified-merged: a merged PR should succeed"
+  [ ! -s "$case_dir/wrong-host" ] || fail "a GitHub call used a different host: $(cat "$case_dir/wrong-host")"
   assert_grep 'verified: https://github.com/example/repo/pull/51 is merged' \
     "$case_dir/stdout" "github-verified-merged: success was not reported as verified"
   assert_grep 'api graphql' "$case_dir/gh.log" \
@@ -1211,12 +1221,14 @@ test_github_failed_gh_read_falls_back_to_gh_axi() {
   : > "$case_dir/gh.log"
 
   set +e
-  run_pr_merge "$case_dir" task-x1 https://github.com/example/repo/pull/63 \
+  GH_HOST=enterprise.example FM_TEST_WRONG_GH_HOST_LOG="$case_dir/wrong-host" \
+    run_pr_merge "$case_dir" task-x1 https://github.com/example/repo/pull/63 \
     > "$case_dir/stdout" 2> "$case_dir/stderr"
   rc=$?
   set -e
 
   expect_code 0 "$rc" "github-gh-read-falls-back: a merge the gh-axi view proves must succeed"
+  [ ! -s "$case_dir/wrong-host" ] || fail "a GitHub fallback used a different host: $(cat "$case_dir/wrong-host")"
   assert_grep 'pr view 63 --repo example/repo' "$case_dir/gh-axi.log" \
     "github-gh-read-falls-back: the gh-axi view was never consulted after gh's read failed"
   assert_grep 'verified: https://github.com/example/repo/pull/63 is merged' \

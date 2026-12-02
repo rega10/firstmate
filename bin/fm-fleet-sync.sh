@@ -374,7 +374,7 @@ sync_project() {
     return 0
   fi
 
-  if ! block_reason=$(fm_project_work_block_check "$FM_HOME" "${FM_CONFIG_OVERRIDE:-$FM_HOME/config}" 'fleet sync' '' "$PROJ" 2>&1); then
+  if ! block_reason=$(fm_project_work_block_check "$FM_HOME" 'fleet sync' '' "$PROJ" 2>&1); then
     echo "$label: skipped: ${block_reason#error: fleet sync refused: }"
     return 0
   fi

@@ -2,24 +2,51 @@
 # Enforce config/project-work-block against the checkouts and forge destination
 # of a write operation. Callers source fm-wake-lib.sh for root-home resolution.
 
+fm_project_work_block_decode_url() {
+  if [[ "$1" != *%* ]]; then
+    printf '%s' "$1"
+    return
+  fi
+  perl -e '
+    $_ = shift;
+    s/%((?!00)[0-9a-f]{2})/chr hex $1/egi;
+    exit 1 if /[\x00-\x1f\x7f]/;
+    print;
+  ' -- "$1"
+}
+
 # Normalize Git URL and scp-style remotes to lowercase host/project-path.
 # A local-path remote may identify a forge repository through its origin.
 # Resolve one hop only so local repositories can point at each other safely.
 fm_project_work_block_identity() {
-  local url=$1 dir=${2:-} host='' path prefix origin
+  local url=$1 dir=${2:-} scheme='' host='' address path prefix origin
   case "$url" in
-    file://*) path=${url#file://} ;;
     *://*)
-      url=${url#*://}
-      url=${url%%[?#]*}
-      [ "${url%%/*}" != "$url" ] || return 0
-      host=${url%%/*}
-      host=${host##*@}
-      host=${host%%:*}
-      path=${url#*/}
+      scheme=${url%%://*}
+      address=${url#*://}
+      case "$scheme" in
+        http|https) address=${address%%[?#]*} ;;
+        *) address=$(fm_project_work_block_decode_url "$address") || return 0 ;;
+      esac
+      if [ "$scheme" = file ]; then
+        path=$address
+      else
+        [ "${address%%/*}" != "$address" ] || return 0
+        host=${address%%/*}
+        host=${host##*@}
+        host=${host%%:*}
+        path=${address#*/}
+        case "$scheme" in
+          http|https)
+            host=$(fm_project_work_block_decode_url "$host") || return 0
+            path=$(fm_project_work_block_decode_url "$path") || return 0
+            ;;
+        esac
+      fi
       ;;
     /*|./*|../*) path=$url ;;
     *:*)
+      scheme=ssh
       host=${url%%:*}
       path=${url#*:}
       host=${host##*@}
@@ -43,21 +70,34 @@ fm_project_work_block_identity() {
   path=${path%"${path##*[!/]}"}
   [ -n "$path" ] || return 0
   url=$(printf '%s/%s' "${host%.}" "$path" | LC_ALL=C tr '[:upper:]' '[:lower:]')
+  case "$scheme:$url" in
+    ssh:ssh.github.com/*|git+ssh:ssh.github.com/*|ssh+git:ssh.github.com/*)
+      url="github.com/${url#*/}"
+      ;;
+  esac
   printf '%s\n' "${url%.git}"
 }
 
-fm_project_work_block_check() {  # <home> <config-dir> <action> <forge-project-url-or-empty> [checkout ...]
-  local home=$1 config=$2 action=$3 destination=$4 root file contents nul=0 line identity
+fm_project_work_block_file() {  # <home>
+  local root
+  root=$(fm_firstmate_root_home "$1") || return 1
+  printf '%s/config/project-work-block\n' "$root"
+}
+
+fm_project_work_block_check() {  # <home> <action> <forge-project-url-or-empty> [checkout ...]
+  local home=$1 action=$2 destination=$3 file present contents nul=0 line identity
   local dir remote remotes fetch_urls push_urls configured status urls=""
   local blocked=$'\n' identity_pattern='^[a-z0-9][a-z0-9.-]*/[a-z0-9._-]+(/[a-z0-9._-]+)*$'
-  shift 4
-  root=$(fm_firstmate_root_home "$home") || {
+  shift 3
+  file=$(fm_project_work_block_file "$home") || {
     echo "error: $action refused: cannot resolve the Firstmate root home for the project work block" >&2
     return 1
   }
-  [ "$root" -ef "$home" ] || config="$root/config"
-  file="$config/project-work-block"
-  [ -e "$file" ] || [ -L "$file" ] || return 0
+  if ! present=$(fm_path_presence "$file" 2>/dev/null); then
+    echo "error: $action refused: cannot inspect project work block at $file" >&2
+    return 1
+  fi
+  [ "$present" = 1 ] || return 0
   # Read one snapshot, preserving the difference between EOF and a NUL delimiter.
   if [ -L "$file" ] || [ ! -f "$file" ] || [ ! -r "$file" ] ||
     ! { if IFS= read -r -d '' contents; then nul=1; fi; } < "$file"; then

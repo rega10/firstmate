@@ -193,7 +193,7 @@ grep -qx 'kind=scout' "$META" || { echo "error: task $ID is not a scout task (ki
 # from a flag firstmate must remember.
 PROMOTE_PROJECT=$(sed -n 's/^project=//p' "$META" | head -n 1)
 PROMOTE_WORKTREE=$(sed -n 's/^worktree=//p' "$META" | head -n 1)
-fm_project_work_block_check "$FM_HOME" "$CONFIG" promotion '' "$PROMOTE_PROJECT" "$PROMOTE_WORKTREE" || exit 1
+fm_project_work_block_check "$FM_HOME" promotion '' "$PROMOTE_PROJECT" "$PROMOTE_WORKTREE" || exit 1
 if [ -n "$PROMOTE_PROJECT" ]; then
   PROMOTE_PROJECT_NAME=$(basename "$PROMOTE_PROJECT")
   if ! PROMOTE_STANDING_FORGE=$("$FM_ROOT/bin/fm-project-mode.sh" --forge "$PROMOTE_PROJECT_NAME"); then

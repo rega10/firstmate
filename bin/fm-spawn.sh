@@ -619,7 +619,7 @@ CONFIG="${FM_CONFIG_OVERRIDE:-$FM_HOME/config}"
 . "$SCRIPT_DIR/fm-config-inherit-lib.sh"
 # shellcheck source=bin/fm-exclude-tools-lib.sh
 . "$SCRIPT_DIR/fm-exclude-tools-lib.sh"
-if ! LAUNCH_ENV_ENABLED=$(fm_config_source_present "$CONFIG/launch-env-allowlist"); then
+if ! LAUNCH_ENV_ENABLED=$(fm_path_presence "$CONFIG/launch-env-allowlist"); then
   exit 1
 fi
 LAUNCH_ENV_NAMES=
@@ -640,7 +640,7 @@ fi
 # config/claude-permission-mode (header above): resolved once per spawn or
 # relaunch, before any mutation, so a malformed file refuses instead of
 # launching a worker on a permission posture the captain did not choose.
-if ! CLAUDE_PERM_PRESENT=$(fm_config_source_present "$CONFIG/claude-permission-mode"); then
+if ! CLAUDE_PERM_PRESENT=$(fm_path_presence "$CONFIG/claude-permission-mode"); then
   exit 1
 fi
 CLAUDE_PERMISSION_MODE=bypass
@@ -665,7 +665,7 @@ esac
 # config/lavish-axi-host is the primary-owned per-machine address for the
 # shared Lavish server. Read it once per launch and refuse malformed values so
 # every worker reaches the same server instead of starting a second one.
-if ! LAVISH_AXI_HOST_CONFIG_PRESENT=$(fm_config_source_present "$CONFIG/lavish-axi-host"); then
+if ! LAVISH_AXI_HOST_CONFIG_PRESENT=$(fm_path_presence "$CONFIG/lavish-axi-host"); then
   exit 1
 fi
 if [ "$LAVISH_AXI_HOST_CONFIG_PRESENT" = 1 ]; then
@@ -681,7 +681,7 @@ if [ "$LAVISH_AXI_HOST_CONFIG_PRESENT" = 1 ]; then
       ;;
   esac
 fi
-if ! KEEP_AI_TRAILERS=$(fm_config_source_present "$CONFIG/keep-ai-trailers"); then
+if ! KEEP_AI_TRAILERS=$(fm_path_presence "$CONFIG/keep-ai-trailers"); then
   exit 1
 fi
 SUB_HOME_MARKER=".fm-secondmate-home"
@@ -1862,7 +1862,7 @@ if [ "$RELAUNCH" -eq 1 ]; then
     exit 1
   fi
   if [ "$(fm_meta_get "$RELAUNCH_META" kind)" != secondmate ]; then
-    fm_project_work_block_check "$FM_HOME" "$CONFIG" relaunch '' \
+    fm_project_work_block_check "$FM_HOME" relaunch '' \
       "$(fm_meta_get "$RELAUNCH_META" project)" "$(fm_meta_get "$RELAUNCH_META" worktree)" || exit 1
   fi
   fm_backend_validate_task_endpoint "$RELAUNCH_META" "$ID" || exit 1
@@ -3334,7 +3334,7 @@ else
   WT=""
   BRIEF="$DATA/$ID/brief.md"
   if [ "$RELAUNCH" -eq 0 ]; then
-    fm_project_work_block_check "$FM_HOME" "$CONFIG" spawn '' "$PROJ_ABS" || exit 1
+    fm_project_work_block_check "$FM_HOME" spawn '' "$PROJ_ABS" || exit 1
   fi
 fi
 # Project capacity admission (bin/fm-project-capacity-lib.sh owns the
@@ -3660,7 +3660,7 @@ validate_spawn_worktree() { # <source> <inspect-target>
     echo "error: $source did not yield an isolated worktree (resolved '$WT'; worktree root '${SPAWN_WT_TOP:-none}'; spawning project '$PROJ_ABS'; $SPAWN_WT_REASON); refusing to launch to avoid tangling the primary checkout. Inspect target $inspect_target" >&2
     exit 1
   fi
-  fm_project_work_block_check "$FM_HOME" "$CONFIG" spawn '' "$PROJ_ABS" "$WT" || exit 1
+  fm_project_work_block_check "$FM_HOME" spawn '' "$PROJ_ABS" "$WT" || exit 1
 }
 
 refuse_recorded_spawn_worktree() { # [<returned-worktree>]; absent checks the pool before acquisition
@@ -4327,6 +4327,7 @@ EOF
     T="$CMUX_WORKSPACE_ID:$CMUX_SURFACE_ID"
     ;;
   orca)
+    fm_project_work_block_check "$FM_HOME" spawn '' "$PROJ_ABS" || exit 1
     set +e
     ORCA_WT_RAW=$(fm_backend_orca_worktree_create "$PROJ_ABS" "$W")
     ORCA_WT_STATUS=$?
@@ -4764,7 +4765,8 @@ elif [ "$RELAUNCH" -eq 1 ]; then
 elif [ "$KIND" != secondmate ] && [ "$BACKEND" != orca ]; then
   # Only legacy records need the pool-wide guard: Treehouse skips durable
   # leases under its allocator lock before refreshing any checkout.
-  if ! refuse_recorded_spawn_worktree; then
+  if ! refuse_recorded_spawn_worktree ||
+     ! fm_project_work_block_check "$FM_HOME" spawn '' "$PROJ_ABS"; then
     if [ "$HERDR_PROJECTION_ABORT_CLEANUP" != 1 ]; then
       fm_backend_kill "$BACKEND" "$T" "${ZELLIJ_TAB_ID:-}" "$W" ||
         echo "warning: could not close refused task $ID's allocation endpoint $T" >&2

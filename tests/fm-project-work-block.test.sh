@@ -61,6 +61,70 @@ test_push_destination_alias() {
   pass 'a blocked push destination is refused even when fetch targets another repository'
 }
 
+test_transport_aliases_and_config_authority() {
+  local project="$HOME_DIR/projects/first-project" override="$TMP_ROOT/alternate-config" out url
+  mkdir -p "$override"
+  printf '%s\n' github.com/example/other-project > "$override/project-work-block"
+  for url in 'ssh://git@ssh.github.com:443/example/first-project.git' \
+             'git+ssh://git@ssh.github.com:443/example/first-project.git' \
+             'ssh+git://git@ssh.github.com:443/example/first-project.git' \
+             'ssh://git@github.com/ex%61mple/first%2Dproject.git'; do
+    git -C "$project" remote set-url upstream "$url"
+    out=$(FM_HOME="$HOME_DIR" FM_CONFIG_OVERRIDE="$override" "$ROOT/bin/fm-fleet-sync.sh" "$project" 2>&1)
+    assert_contains "$out" 'skipped: repository github.com/example/first-project has a project work block' \
+      "fleet sync missed the canonical block for $url"
+  done
+  git -C "$project" remote set-url upstream git@github.com:example/first-project.git
+  if [ "$(id -u)" -ne 0 ]; then
+    chmod u-x "$HOME_DIR/config" || fail 'could not remove search permission from the canonical config directory'
+    out=$(FM_HOME="$HOME_DIR" FM_CONFIG_OVERRIDE="$override" "$ROOT/bin/fm-fleet-sync.sh" "$project" 2>&1)
+    chmod u+x "$HOME_DIR/config" || fail 'could not restore search permission'
+    assert_contains "$out" 'skipped: cannot inspect project work block' 'fleet sync treated inaccessible config as absent'
+  fi
+  pass 'fleet sync honors GitHub SSH names and requires access to the canonical block'
+}
+
+test_new_block_during_spawn_admission() {
+  local project="$TMP_ROOT/admission-project" remote="$TMP_ROOT/admission-remote.git"
+  local wt="$TMP_ROOT/admission-worker" lock hash base out rc=0
+  local fakebin
+  fakebin=$(fm_test_make_spawn_fakebin "$TMP_ROOT/admission-tools" gh gh-axi no-mistakes)
+  fm_git_init_commit "$project"
+  fm_git_add_origin "$project" "$remote"
+  git -C "$project" fetch -q origin || fail 'could not seed the tracking ref for spawn'
+  git -C "$project" remote add upstream git@github.com:example/admission.git
+  git -C "$project" worktree add -q -b fm/admission "$wt"
+  base=$(git -C "$project" rev-parse origin/main)
+  git -C "$wt" commit -q --allow-empty -m 'Advance the remote'
+  git -C "$wt" push -q "$remote" HEAD:refs/heads/main
+  [ "$(git -C "$project" rev-parse origin/main)" = "$base" ] || fail 'the fixture updated the tracking ref before spawn'
+  hash=$(printf '%s' "$(git -C "$project" remote get-url origin)" | git hash-object --stdin)
+  lock="$HOME_DIR/state/.treehouse-project-$hash.lock"
+  mkdir "$lock"
+  printf '%s\n' "$$" > "$lock/pid"
+  cat > "$fakebin/sleep" <<'SH'
+#!/usr/bin/env bash
+set -eu
+if [ "$1" = 0.1 ] && [ -f "$FM_TEST_PROJECT_LOCK/pid" ]; then
+  printf '%s\n' github.com/example/admission >> "$FM_HOME/config/project-work-block"
+  rm "$FM_TEST_PROJECT_LOCK/pid"
+  rmdir "$FM_TEST_PROJECT_LOCK"
+else
+  exec /bin/sleep "$@"
+fi
+SH
+  chmod +x "$fakebin/sleep"
+  brief admission
+  out=$(FM_TEST_PROJECT_LOCK="$lock" fm_test_run_spawn "$HOME_DIR" "$wt" "$fakebin" \
+    admission "$project" --mode no-mistakes --yolo off) || rc=$?
+  expect_code 1 "$rc" "spawn should refuse after the project block arrives while waiting: $out"
+  [ ! -e "$lock/pid" ] || fail 'the fixture never released the project lock'
+  assert_contains "$out" 'repository github.com/example/admission has a project work block' 'spawn missed the new block'
+  [ "$(git -C "$project" rev-parse origin/main)" = "$base" ] || fail 'spawn fetched after the block was installed'
+  [ ! -e "$HOME_DIR/state/admission.meta" ] || fail 'blocked spawn created a task'
+  pass 'spawn checks for a new project block after the project lock wait and before refreshing'
+}
+
 test_configured_identity_survives_url_rewrite() {
   local project="$TMP_ROOT/rewritten" out rc=0
   local forge_url=https://github.com/example/first-project.git
@@ -163,8 +227,38 @@ test_local_merge() {
   pass 'local merge refuses without moving the branch'
 }
 
+test_review_and_cleanup_preserve_repository() {
+  local project="$HOME_DIR/projects/first-project" wt="$TMP_ROOT/retained-worker"
+  local base ref meta="$HOME_DIR/state/retained.meta" out rc=0
+  git -C "$project" fetch -q origin || fail 'could not seed the tracking ref for review'
+  git -C "$project" worktree add -q -b fm/retained "$wt"
+  base=$(git -C "$project" rev-parse origin/main)
+  git -C "$wt" commit -q --allow-empty -m 'Advance remote review refs'
+  git -C "$wt" push -q "$TMP_ROOT/first-project.git" HEAD:refs/heads/main HEAD:refs/pull/7/head
+  [ "$(git -C "$wt" rev-parse origin/main)" = "$base" ] || fail 'the fixture updated the tracking ref before review'
+  for ref in 'pr=7' 'pr='; do
+    fm_write_meta "$meta" 'kind=scout' 'branch=fm/retained' "project=$project" "worktree=$wt" "$ref"
+    rc=0
+    out=$(FM_HOME="$HOME_DIR" bash "$ROOT/bin/fm-review-diff.sh" retained --stat 2>&1) || rc=$?
+    expect_code 1 "$rc" 'review should refuse to fetch from the blocked repository'
+    assert_contains "$out" 'review diff refused: repository github.com/example/first-project' 'review missed the block'
+    ! git -C "$wt" show-ref --verify --quiet refs/fm-review/pull/7/head || fail 'review fetched the PR ref'
+    [ "$(git -C "$wt" rev-parse origin/main)" = "$base" ] || fail 'review moved the base ref'
+  done
+  rc=0
+  out=$(FM_HOME="$HOME_DIR" HOME="$HOME_DIR/user-home" FM_TEARDOWN_GUARD_DONE=1 PATH="$FAKEBIN:$PATH" \
+    bash "$ROOT/bin/fm-teardown.sh" retained --force 2>&1) || rc=$?
+  expect_code 1 "$rc" "cleanup should refuse while the repository is blocked: $out"
+  assert_contains "$out" 'teardown refused: repository github.com/example/first-project' 'cleanup missed the block'
+  [ "$(git -C "$wt" symbolic-ref --short HEAD)" = fm/retained ] || fail 'cleanup detached or removed the branch'
+  [ -f "$meta" ] || fail 'cleanup removed the task record'
+  pass 'review and cleanup preserve refs and the retained task while the repository is blocked'
+}
+
 test_routed_homes_and_persistence() {
-  local mate="$TMP_ROOT/mate" remote="$TMP_ROOT/remote" out rc=0 bytes hash wt="$TMP_ROOT/routed-worker"
+  local mate="$TMP_ROOT/mate" remote="$TMP_ROOT/remote" out rc=0 wt="$TMP_ROOT/routed-worker"
+  local alternate="$TMP_ROOT/alternate-config" block="$HOME_DIR/config/project-work-block"
+  local transport="$TMP_ROOT/inherit-ssh"
   git -C "$HOME_DIR/projects/first-project" worktree add -q -b fm/routed "$wt"
   fm_test_spawn_home "$mate" codex
   fm_test_spawn_home "$remote" codex
@@ -173,13 +267,33 @@ test_routed_homes_and_persistence() {
   out=$(fm_test_run_spawn "$mate" "$wt" "$FAKEBIN" local-route "$HOME_DIR/projects/first-project" --mode no-mistakes --yolo off) || rc=$?
   [ "$rc" -ne 0 ] || fail 'local routed home started the blocked project'
   assert_contains "$out" 'has a project work block' 'local routed home did not read the root work block'
-  bytes=$(wc -c < "$HOME_DIR/config/project-work-block" | tr -d ' ')
-  if command -v shasum >/dev/null 2>&1; then
-    hash=$(shasum -a 256 "$HOME_DIR/config/project-work-block" | awk '{print $1}')
-  else
-    hash=$(sha256sum "$HOME_DIR/config/project-work-block" | awk '{print $1}')
-  fi
-  FM_HOME="$remote" bash "$ROOT/bin/fm-remote-inherit.sh" put config/project-work-block "$bytes" "$hash" 1 < "$HOME_DIR/config/project-work-block" >/dev/null || fail 'remote inheritance refused the block'
+  (
+    # shellcheck source=bin/fm-config-inherit-lib.sh
+    . "$ROOT/bin/fm-config-inherit-lib.sh"
+    propagate_secondmate_inheritance "$HOME_DIR" "$mate"
+    FM_CONFIG_INHERIT_LIVE=1 propagate_secondmate_inheritance "$HOME_DIR" "$mate"
+  ) || fail 'local inheritance failed'
+  [ ! -e "$mate/config/project-work-block" ] || fail 'local inheritance made a second copy of the block'
+  printf -- '- remote-block - Remote (host: inherit-host; root: %s; home: %s; scope: test; projects: ; added 2026-09-05)\n' \
+    "$ROOT" "$remote" > "$mate/data/secondmates.md"
+  cat > "$transport" <<'SH'
+#!/usr/bin/env bash
+set -eu
+while [ "$#" -gt 0 ]; do
+  case "$1" in -o) shift 2 ;; --) shift; break ;; *) exit 90 ;; esac
+done
+[ "$#" -eq 6 ] && [ "$1" = inherit-host ] && [ "$2" = fm-remote-entrypoint.sh ] && [ "$3" = 1 ] || exit 91
+root=$(printf '%s' "$4" | base64 --decode)
+home=$(printf '%s' "$5" | base64 --decode)
+args=()
+while IFS= read -r -d '' arg; do args+=("$arg"); done < <(printf '%s' "$6" | base64 --decode)
+[ "${args[0]}" = fm-remote-inherit.sh ] || exit 92
+FM_HOME="$home" FM_STATE_OVERRIDE="$home/state" exec "$root/bin/${args[0]}" "${args[@]:1}"
+SH
+  chmod +x "$transport"
+  FM_HOME="$mate" FM_CONFIG_OVERRIDE="$alternate" FM_SSH_BIN="$transport" \
+    bash "$ROOT/bin/fm-remote-inherit-push.sh" remote-block 1 >/dev/null || fail 'remote inheritance refused the block'
+  cmp -s "$block" "$remote/config/project-work-block" || fail 'remote inheritance sent a different declaration'
   printf '%s\n' schema=fm-secondmate-parent.v1 route=remote parent_host=fixture > "$remote/.fm-secondmate-parent"
   fm_test_spawn_brief "$remote" remote-route 'Start a task in the remote home.'
   rc=0
@@ -190,6 +304,11 @@ test_routed_homes_and_persistence() {
   out=$(fm_test_run_spawn "$remote" "$wt" "$FAKEBIN" remote-route "$HOME_DIR/projects/first-project" --mode no-mistakes --yolo off) || rc=$?
   [ "$rc" -ne 0 ] || fail 'a later process started the blocked project'
   assert_contains "$out" 'has a project work block' 'the persisted remote work block was not read by the later process'
+  mv "$block" "$block.saved"
+  FM_HOME="$mate" FM_CONFIG_OVERRIDE="$alternate" FM_SSH_BIN="$transport" \
+    bash "$ROOT/bin/fm-remote-inherit-push.sh" remote-block 2 >/dev/null || fail 'remote inheritance refused to clear the block'
+  mv "$block.saved" "$block"
+  [ ! -e "$remote/config/project-work-block" ] || fail 'remote inheritance kept the removed block'
   git -C "$HOME_DIR/projects/first-project" log -1 --format=%s | grep -q . || fail 'the blocked project could not be read'
   pass 'local and remote routed homes retain the block across independent processes and allow reads'
 }
@@ -243,12 +362,15 @@ test_relaunch_refuses_before_stopping() {
 
 test_starts_and_unaffected_project
 test_push_destination_alias
+test_transport_aliases_and_config_authority
+test_new_block_during_spawn_admission
 test_configured_identity_survives_url_rewrite
 test_selected_checkout_is_checked
 test_aliases_and_queued_start
 test_promotion
 test_pr_merge
 test_local_merge
+test_review_and_cleanup_preserve_repository
 test_routed_homes_and_persistence
 test_invalid_block_refuses_work
 test_relaunch_refuses_before_stopping

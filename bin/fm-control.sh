@@ -1075,7 +1075,7 @@ do_relaunch() {
   local -a spawn_args
 
   if [ "$KIND" != secondmate ]; then
-    fm_project_work_block_check "$FM_HOME" "${FM_CONFIG_OVERRIDE:-$FM_HOME/config}" relaunch '' \
+    fm_project_work_block_check "$FM_HOME" relaunch '' \
       "$(fm_meta_get "$META" project)" "$WT" || return 1
   fi
   require_state_verified_backend relaunch

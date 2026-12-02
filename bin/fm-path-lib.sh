@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
-# fm-path-lib.sh - fork-free pathname helpers with no source-time side effects,
+# fm-path-lib.sh - pathname helpers with no source-time side effects,
 # so read-only callers can load them without any library's state setup.
 #
-# Each assigns <output-variable> exactly what `$(dirname -- <path>)` or
+# The component helpers assign <output-variable> exactly what `$(dirname -- <path>)` or
 # `$(basename -- <path>)` would: POSIX component rules, and the command
 # substitution's removal of trailing newlines.
 
@@ -36,4 +36,12 @@ fm_basename_to() {  # <output-variable> <path>
   esac
   while [ "${fm_path%$'\n'}" != "$fm_path" ]; do fm_path=${fm_path%$'\n'}; done
   printf -v "$1" '%s' "$fm_path"
+}
+
+fm_path_presence() {
+  perl -MErrno=ENOENT -e '
+    if (lstat $ARGV[0]) { print 1 }
+    elsif ($! == ENOENT) { print 0 }
+    else { die "error: cannot inspect path at $ARGV[0]: $!\n" }
+  ' -- "$1"
 }

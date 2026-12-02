@@ -366,6 +366,7 @@ for _teardown_source in \
   fm-cursor-lib.sh \
   fm-nm-run-lib.sh \
   fm-wake-lib.sh \
+  fm-project-work-block-lib.sh \
   fm-path-lib.sh \
   fm-lease-lib.sh
 do
@@ -425,6 +426,8 @@ fm_backlog_directory_present "$STATE" "state directory" || {
 }
 # shellcheck source=bin/fm-wake-lib.sh
 . "$SCRIPT_DIR/fm-wake-lib.sh"
+# shellcheck source=bin/fm-project-work-block-lib.sh
+. "$SCRIPT_DIR/fm-project-work-block-lib.sh"
 # Supervision lease guard: post-landing cleanup is overlap territory between
 # the two Pi supervision actors; refuse while the OTHER actor holds this
 # task's live lease (contract: bin/fm-lease-lib.sh; no-op in homes without
@@ -1191,6 +1194,16 @@ elif [ "$TREEHOUSE_SLOT_LOCK_REQUIRED" = 1 ]; then
   echo "REFUSED: task $ID stopped naming a live Treehouse slot while teardown acquired its locks; nothing was changed" >&2
   exit 1
 fi
+TEARDOWN_WORK_BLOCK_HOME=$FM_HOME
+if [ "$KIND" = secondmate ]; then
+  block_home=${HOME_PATH:-$WT}
+  if [ -n "$block_home" ] &&
+     { [ -e "$block_home/$SUB_HOME_PARENT_MARKER" ] || [ -L "$block_home/$SUB_HOME_PARENT_MARKER" ]; }; then
+    TEARDOWN_WORK_BLOCK_HOME=$block_home
+  fi
+fi
+fm_project_work_block_check "$TEARDOWN_WORK_BLOCK_HOME" teardown '' "$PROJ" "$WT" "$HOME_PATH" \
+  "$(fm_meta_get "$META" treehouse_retiring_worktree)" || exit 1
 MODE=$(grep '^mode=' "$META" | cut -d= -f2- || true)
 [ -n "$MODE" ] || MODE=no-mistakes
 BASE_BRANCH=$(grep '^base_branch=' "$META" | cut -d= -f2- || true)
@@ -2983,6 +2996,9 @@ validate_firstmate_home_children_removal() {
     fm_backend_validate_task_endpoint "$child_meta" "$child_id" || return 1
     validate_pr_poll_cleanup "$sub_state" "$child_id" || return 1
     child_wt=$(meta_value "$child_meta" worktree)
+    child_proj=$(meta_value "$child_meta" project)
+    fm_project_work_block_check "$TEARDOWN_WORK_BLOCK_HOME" teardown '' "$child_proj" "$child_wt" \
+      "$(fm_meta_get "$child_meta" treehouse_retiring_worktree)" || return 1
     child_kind=$(meta_value "$child_meta" kind)
     [ -n "$child_kind" ] || child_kind=ship
     child_backend=$(fm_backend_of_meta "$child_meta")
@@ -2994,12 +3010,10 @@ validate_firstmate_home_children_removal() {
     elif [ "$child_backend" = orca ]; then
       child_orca_worktree_id=$(require_orca_worktree_id "$child_meta") || return 1
       if [ -n "$child_wt" ] && [ -e "$child_wt" ]; then
-        child_proj=$(meta_value "$child_meta" project)
         validate_child_worktree_for_removal "$child_wt" "$child_proj" >/dev/null || return 1
         require_orca_worktree_path_match "$child_orca_worktree_id" "$child_wt" || return 1
       fi
     elif [ -n "$child_wt" ] && [ -e "$child_wt" ]; then
-      child_proj=$(meta_value "$child_meta" project)
       validate_child_worktree_for_removal "$child_wt" "$child_proj" >/dev/null || return 1
     fi
   done

@@ -417,7 +417,7 @@ if [ "$FM_BACKLOG_META_SPAWN_GEN" != "$MERGE_EXPECTED_SPAWN_GEN" ]; then
 fi
 
 check_project_work_block() {
-  fm_project_work_block_check "$FM_HOME" "${FM_CONFIG_OVERRIDE:-$FM_HOME/config}" 'PR merge' "$PROJECT_URL" \
+  fm_project_work_block_check "$FM_HOME" 'PR merge' "$PROJECT_URL" \
     "$(sed -n 's/^project=//p' "$META" | head -n 1)" "$(sed -n 's/^worktree=//p' "$META" | head -n 1)"
 }
 check_project_work_block || exit 1
@@ -446,6 +446,7 @@ if [ "$PROVIDER" = github ]; then
     echo "error: merging a GitHub pull request requires $GITHUB_MISSING on PATH" >&2
     exit 1
   fi
+  export GH_HOST="$PR_HOST"
 fi
 
 # The recorded head is read before bin/fm-pr-check.sh rewrites the metadata,
@@ -1394,7 +1395,7 @@ case "$PROVIDER" in
     refuse_github_queue_while_away || exit 2
     check_project_work_block || exit 1
     merge_status=0
-    merge_output=$(GH_HOST="$PR_HOST" gh pr merge "$PR_NUMBER" --repo "$PR_OWNER/$PR_REPO" \
+    merge_output=$(gh pr merge "$PR_NUMBER" --repo "$PR_OWNER/$PR_REPO" \
       --match-head-commit "$FM_PR_MERGE_HEAD" \
       "${merge_args[@]+"${merge_args[@]}"}" "$@" 2>&1) || merge_status=$?
     if [ "$merge_status" -eq 0 ]; then
