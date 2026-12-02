@@ -1562,9 +1562,6 @@ families_for_changed_path() {
     bin/fm-dispatch-resolve.sh)
       printf '%s\n' "__script__:fm-dispatch-resolve.test.sh"
       ;;
-    bin/fm-project-work-block-lib.sh)
-      printf '%s\n' "__script__:fm-project-work-block.test.sh" "__script__:fm-fleet-sync.test.sh"
-      ;;
     bin/fm-env-lib.sh)
       # The one .env accessor, sourced by bin/fm-x-lib.sh (Relay token) and
       # bin/fm-dispatch-resolve.sh (TYPESAFE_API_KEY).

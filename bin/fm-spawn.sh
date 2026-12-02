@@ -3658,7 +3658,7 @@ validate_spawn_worktree() { # <source> <inspect-target>
   local source=$1 inspect_target=$2
   if ! spawn_worktree_isolated "$WT"; then
     echo "error: $source did not yield an isolated worktree (resolved '$WT'; worktree root '${SPAWN_WT_TOP:-none}'; spawning project '$PROJ_ABS'; $SPAWN_WT_REASON); refusing to launch to avoid tangling the primary checkout. Inspect target $inspect_target" >&2
-    return 1
+    exit 1
   fi
   fm_project_work_block_check "$FM_HOME" spawn '' "$PROJ_ABS" "$WT"
 }

@@ -74,6 +74,9 @@ while IFS= read -r rel; do
     data/*) source="$DATA/${rel#data/}" ;;
   esac
   source_present=$(fm_path_presence "$source") || exit 1
+  if [ "$rel" = config/project-work-block ] && [ "$source_present" = 0 ]; then
+    continue
+  fi
   if [ "$source_present" = 1 ]; then
     [ -f "$source" ] && [ ! -L "$source" ] || die "inherited source is unsafe: $source"
     [ "$(file_link_count "$source")" = 1 ] || die "inherited source is hardlinked: $source"
@@ -89,7 +92,19 @@ while IFS= read -r rel; do
     [ -f "$snapshot" ] && [ ! -L "$snapshot" ] || die "inherited source snapshot is unsafe: $source"
     bytes=$(LC_ALL=C wc -c < "$snapshot" | tr -d ' ')
     hash=$(sha256_file "$snapshot") || die "cannot hash inherited source: $source"
-    "$SCRIPT_DIR/fm-on.sh" --stdin "$ID" fm-remote-inherit.sh put "$rel" "$bytes" "$hash" "$GENERATION" < "$snapshot"
+    if [ "$rel" = config/project-work-block ]; then
+      if block_out=$("$SCRIPT_DIR/fm-on.sh" --stdin "$ID" fm-remote-inherit.sh put \
+        "$rel" "$bytes" "$hash" "$GENERATION" < "$snapshot" 2>&1); then
+        [ -z "$block_out" ] || printf '%s\n' "$block_out"
+      else
+        rc=$?
+        printf 'error: remote handoff unconfirmed for %s: could not publish %s\n' "$ID" "$rel" >&2
+        [ -z "$block_out" ] || printf '%s\n' "$block_out" >&2
+        exit "$rc"
+      fi
+    else
+      "$SCRIPT_DIR/fm-on.sh" --stdin "$ID" fm-remote-inherit.sh put "$rel" "$bytes" "$hash" "$GENERATION" < "$snapshot"
+    fi
   else
     # This loop's heredoc is its control stream, not remote command input.
     "$SCRIPT_DIR/fm-on.sh" "$ID" fm-remote-inherit.sh absent "$rel" 0 "$EMPTY_HASH" "$GENERATION" < /dev/null

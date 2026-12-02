@@ -1235,11 +1235,14 @@ Repository reads remain available.
 
 The primary and its local secondmates read the root home's file directly, even when `FM_CONFIG_OVERRIDE` is set.
 Remote secondmates use the copy delivered by [configuration inheritance](../.agents/skills/secondmate-provisioning/SKILL.md).
+Before handoff, upgrade each remote Firstmate code root to a version that accepts the block file.
 Before relying on the block, confirm that the relevant homes run code that enforces it and that each remote home has received the declaration.
 Before handoff, drain active workers, validation, and queued forge merges.
 Let any refresh or cleanup that already started finish before handoff.
 Manual Git commands and checkouts without a recognizable remote identity fall outside the block.
-To resume Firstmate work, remove the relevant identities and confirm the update has reached each applicable remote home.
+To resume Firstmate work, remove the relevant identities and publish the updated file to each applicable remote home.
+Publish an empty file when clearing the last identity because deleting the source file leaves previously inherited blocks in place.
+Confirm each applicable remote home received the update before you resume work there.
 
 ### Project work block limits
 
@@ -1249,7 +1252,7 @@ To resume Firstmate work, remove the relevant identities and confirm the update 
 - Git operations that recurse into submodules can update a blocked submodule from an unblocked parent repository.
 - The worktree allocator can write before Firstmate discovers a blocked identity that appears only in the allocated checkout.
 - A GitLab merge request targeting an unblocked repository can update or delete a branch in a blocked source fork.
-- Secondmate retirement can remove blocked clones in hidden directories under `projects/`.
+- Secondmate retirement checks only direct, non-hidden clones under `projects/`, so nested and alternate in-home project layouts fall outside the check.
 - A local mirror can hide a blocked identity if it appears outside the mirror's first effective `origin` fetch URL or beyond one mirror hop.
 - A review diff on a partial clone can fetch missing Git objects even when Firstmate requests no explicit fetch.
 - A local review diff can write Git's text conversion cache when a diff driver enables caching.

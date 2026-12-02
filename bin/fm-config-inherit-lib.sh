@@ -136,8 +136,8 @@ fm_config_remote_inherit_items() {
     fm_config_inherit_item_remote_local_only "$item" && continue
     printf 'config/%s\n' "$item"
   done
-  printf '%s\n' 'config/project-work-block'
   printf '%s\n' "$FM_SHARED_CAPTAIN_REL"
+  printf '%s\n' 'config/project-work-block'
 }
 
 fm_config_remote_absent_items() {

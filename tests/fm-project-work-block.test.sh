@@ -142,7 +142,8 @@ test_configured_identity_survives_url_rewrite() {
 }
 
 test_selected_checkout_is_checked() {
-  local wt="$TMP_ROOT/blocked-worker" endpoint="$TMP_ROOT/wrong-checkout.window" fakebin head out rc=0
+  local project="$HOME_DIR/projects/other-project" wt="$TMP_ROOT/blocked-worker"
+  local endpoint="$TMP_ROOT/wrong-checkout.window" fakebin head out rc=0
   fakebin=$(fm_test_make_spawn_fakebin "$TMP_ROOT/blocked-checkout-tools" gh gh-axi no-mistakes)
   mv "$fakebin/tmux" "$fakebin/tmux-base"
   cat > "$fakebin/tmux" <<'SH'
@@ -161,7 +162,7 @@ SH
   head=$(git -C "$wt" rev-parse HEAD)
   brief wrong-checkout
   out=$(FM_FAKE_ALLOCATION_ENDPOINT="$endpoint" fm_test_run_spawn "$HOME_DIR" "$wt" "$fakebin" \
-    wrong-checkout "$HOME_DIR/projects/other-project" --mode no-mistakes --yolo off) || rc=$?
+    wrong-checkout "$project" --mode no-mistakes --yolo off) || rc=$?
   [ "$rc" -ne 0 ] || fail 'a blocked worker checkout was accepted for another project'
   assert_contains "$out" 'has a project work block' 'the selected checkout did not reach the work block'
   [ "$(git -C "$wt" rev-parse HEAD)" = "$head" ] || fail 'the blocked checkout was refreshed'
@@ -169,7 +170,14 @@ SH
   [ -d "$fakebin/.treehouse-leases" ] && [ -z "$(ls -A "$fakebin/.treehouse-leases")" ] ||
     fail 'the refused checkout did not acquire and return its lease'
   [ ! -e "$HOME_DIR/state/wrong-checkout.meta" ] || fail 'a worker with the blocked checkout was recorded'
-  pass 'a blocked selected checkout closes its tmux window and returns its lease without refreshing'
+  rc=0
+  out=$(FM_FAKE_ALLOCATION_ENDPOINT="$endpoint" fm_test_run_spawn "$HOME_DIR" "$project" "$fakebin" \
+    wrong-checkout "$project" --mode no-mistakes --yolo off) || rc=$?
+  expect_code 1 "$rc" "a non-isolated checkout must refuse: $out"
+  assert_contains "$out" 'did not yield an isolated worktree' 'spawn did not diagnose the returned primary checkout'
+  [ -e "$endpoint" ] || fail 'the isolation refusal closed the window it asked the operator to inspect'
+  [ ! -e "$HOME_DIR/state/wrong-checkout.meta" ] || fail 'a non-isolated checkout created a task record'
+  pass 'a blocked checkout closes its window while an isolation refusal leaves its window for inspection'
 }
 
 test_aliases_and_queued_start() {
@@ -339,6 +347,7 @@ test_routed_homes_and_persistence() {
   local mate="$TMP_ROOT/mate" remote="$TMP_ROOT/remote" out rc=0 wt="$TMP_ROOT/routed-worker"
   local alternate="$TMP_ROOT/alternate-config" block="$HOME_DIR/config/project-work-block"
   local transport="$TMP_ROOT/inherit-ssh"
+  local -a push=()
   git -C "$HOME_DIR/projects/first-project" worktree add -q -b fm/routed "$wt"
   fm_test_spawn_home "$mate" codex
   fm_test_spawn_home "$remote" codex
@@ -368,13 +377,38 @@ home=$(printf '%s' "$5" | base64 --decode)
 args=()
 while IFS= read -r -d '' arg; do args+=("$arg"); done < <(printf '%s' "$6" | base64 --decode)
 [ "${args[0]}" = fm-remote-inherit.sh ] || exit 92
+if [ "${FM_TEST_OLD_REMOTE:-0}" = 1 ] && [ "${args[2]}" = config/project-work-block ]; then
+  printf 'error: path is not remote inherited material: %s\n' "${args[2]}" >&2
+  exit 1
+fi
 FM_HOME="$home" FM_STATE_OVERRIDE="$home/state" exec "$root/bin/${args[0]}" "${args[@]:1}"
 SH
   chmod +x "$transport"
   : > "$TMP_ROOT/inherit-state-obstruction"
-  FM_HOME="$mate" FM_CONFIG_OVERRIDE="$alternate" FM_SSH_BIN="$transport" \
-    FM_STATE_OVERRIDE="$TMP_ROOT/inherit-state-obstruction/state" \
-    bash "$ROOT/bin/fm-remote-inherit-push.sh" remote-block 1 >/dev/null || fail 'remote inheritance refused the block'
+  push=(env FM_HOME="$mate" FM_CONFIG_OVERRIDE="$alternate" FM_SSH_BIN="$transport"
+    FM_STATE_OVERRIDE="$TMP_ROOT/inherit-state-obstruction/state"
+    bash "$ROOT/bin/fm-remote-inherit-push.sh" remote-block)
+  cat > "$mate/data/captain-shared.md" <<'MD'
+# Shared captain preferences
+
+This file is main-authoritative in the main firstmate home.
+It is read-only in secondmate homes and must not be edited there.
+Send updates to the main firstmate through marked status.
+MD
+  mv "$block" "$block.saved"
+  FM_TEST_OLD_REMOTE=1 "${push[@]}" 1 >/dev/null || fail 'an absent block broke inheritance on older code'
+  cmp -s "$mate/data/captain-shared.md" "$remote/data/captain-shared.md" ||
+    fail 'older code did not receive shared preferences with no block'
+  mv "$block.saved" "$block"
+  printf '\nUpdated preference.\n' >> "$mate/data/captain-shared.md"
+  rc=0
+  out=$(FM_CONFIG_INHERIT_LIVE=1 FM_TEST_OLD_REMOTE=1 "${push[@]}" 2 2>&1) || rc=$?
+  expect_code 1 "$rc" 'older code cannot confirm a repository handoff'
+  assert_contains "$out" 'remote handoff unconfirmed' 'the failed transfer did not report the unconfirmed handoff'
+  cmp -s "$mate/data/captain-shared.md" "$remote/data/captain-shared.md" ||
+    fail 'block rejection prevented shared preferences transfer'
+
+  "${push[@]}" 3 >/dev/null || fail 'remote inheritance refused the block'
   cmp -s "$block" "$remote/config/project-work-block" || fail 'remote inheritance sent a different declaration'
   printf '%s\n' schema=fm-secondmate-parent.v1 route=remote parent_host=fixture > "$remote/.fm-secondmate-parent"
   fm_test_spawn_brief "$remote" remote-route 'Start a task in the remote home.'
@@ -387,12 +421,14 @@ SH
   [ "$rc" -ne 0 ] || fail 'a later process started the blocked project'
   assert_contains "$out" 'has a project work block' 'the persisted remote work block was not read by the later process'
   mv "$block" "$block.saved"
-  FM_HOME="$mate" FM_CONFIG_OVERRIDE="$alternate" FM_SSH_BIN="$transport" \
-    FM_STATE_OVERRIDE="$TMP_ROOT/inherit-state-obstruction/state" \
-    bash "$ROOT/bin/fm-remote-inherit-push.sh" remote-block 2 >/dev/null || fail 'remote inheritance refused to clear the block'
+  "${push[@]}" 4 >/dev/null || fail 'remote inheritance failed with no source block'
+  cmp -s "$block.saved" "$remote/config/project-work-block" || fail 'an absent source changed the remote block'
+  : > "$block"
+  "${push[@]}" 5 >/dev/null || fail 'remote inheritance refused to publish an empty block'
+  [ -f "$remote/config/project-work-block" ] && [ ! -s "$remote/config/project-work-block" ] ||
+    fail 'publishing an empty block did not clear the inherited declaration'
   mv "$block.saved" "$block"
-  [ ! -e "$remote/config/project-work-block" ] || fail 'remote inheritance kept the removed block'
-  pass 'local and remote routed homes retain the block across independent processes'
+  pass 'remote inheritance preserves shared preferences and clears the block with an explicit empty file'
 }
 
 test_invalid_block_refuses_work() {
