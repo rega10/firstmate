@@ -1,0 +1,11 @@
+Before local secondmate refresh: HEAD=e9a559581b0991c1a013408e1f6fc4b1f21ca187, checkout and Git file digest=cc4995f6f8ad1988889f20eccb28585dc87d93c813829abe724d53eaeab2c032
+$ bin/fm-fleet-sync.sh <disposable-lab>/local-mate/projects/renamed-copy
+renamed-copy: skipped: repository github.com/example/handoff has a project work block
+[exit 0]
+After local secondmate refresh: HEAD=e9a559581b0991c1a013408e1f6fc4b1f21ca187, checkout and Git file digest=cc4995f6f8ad1988889f20eccb28585dc87d93c813829abe724d53eaeab2c032
+$ bin/fm-fleet-sync.sh <disposable-lab>/local-mate/projects/renamed-copy
+renamed-copy: synced e9a5595..6f1f4e8
+[exit 0]
+$ git -C <disposable-lab>/local-mate/projects/renamed-copy rev-parse HEAD
+6f1f4e81140c08b1bebc2d7bcaf482d364724625
+[exit 0]

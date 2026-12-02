@@ -1,0 +1,19 @@
+Before invalid declarations: HEAD=e68a8cfd2773d2c9edc21ab40c89cf9faa44aeea, checkout and Git file digest=d1a3fe5bf0271c6f31f580dbab061daf594c4f83add088f365b44e9ef5cfb2e9
+$ bin/fm-fleet-sync.sh <disposable-lab>/primary/projects/other
+other: skipped: invalid project work block identity
+[exit 0]
+After refusal: HEAD=e68a8cfd2773d2c9edc21ab40c89cf9faa44aeea, checkout and Git file digest=d1a3fe5bf0271c6f31f580dbab061daf594c4f83add088f365b44e9ef5cfb2e9
+$ bin/fm-fleet-sync.sh <disposable-lab>/primary/projects/other
+other: skipped: project work block contains a NUL byte
+[exit 0]
+After refusal: HEAD=e68a8cfd2773d2c9edc21ab40c89cf9faa44aeea, checkout and Git file digest=d1a3fe5bf0271c6f31f580dbab061daf594c4f83add088f365b44e9ef5cfb2e9
+$ bin/fm-fleet-sync.sh <disposable-lab>/primary/projects/other
+other: skipped: project work block is not a readable file
+[exit 0]
+After symlink refusal: HEAD=e68a8cfd2773d2c9edc21ab40c89cf9faa44aeea, checkout and Git file digest=d1a3fe5bf0271c6f31f580dbab061daf594c4f83add088f365b44e9ef5cfb2e9
+$ bin/fm-fleet-sync.sh <disposable-lab>/primary/projects/other
+other: synced e68a8cf..b75b478
+[exit 0]
+$ git -C <disposable-lab>/primary/projects/other rev-parse HEAD
+b75b4782ea0189d5cc5cb5b8e948dcae0880d5a2
+[exit 0]

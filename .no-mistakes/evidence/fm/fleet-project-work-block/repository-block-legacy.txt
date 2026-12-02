@@ -1,0 +1,6 @@
+Before Herdr legacy repair: HEAD=c3c2cd58bd1b54bdff58a2112f8b1a34ecd781a8, checkout and Git file digest=dacb5ab336e9f2170c2840dc0b4fb0dcc883d5e691b81a619c37540c08e13523
+$ bin/fm-herdr-legacy-repair.sh legacy
+fm-gate-refuse: gate agent lifecycle permitted only against lab home <disposable-lab>/primary
+error: Herdr legacy repair refused: repository github.com/example/handoff has a project work block
+[exit 1]
+After Herdr legacy repair refusal: HEAD=c3c2cd58bd1b54bdff58a2112f8b1a34ecd781a8, checkout and Git file digest=dacb5ab336e9f2170c2840dc0b4fb0dcc883d5e691b81a619c37540c08e13523

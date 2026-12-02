@@ -1,0 +1,90 @@
+$ bin/fm-tasks-axi.sh add blocked-refresh 'Queued for handed-off repository' --repo handoff
+ok: added blocked-refresh (repo handoff) -> Queued
+task:
+  id: blocked-refresh
+  title: Queued for handed-off repository
+  state: queued
+  blocked: no
+  blocked_by: none
+  held: no
+  hold_reason: "-"
+  hold_kind: "-"
+  hold_until: "-"
+  kind: task
+  repo: handoff
+  priority: "-"
+  created: 2026-12-02
+  closed: "-"
+  deps: none
+  links: none
+  body: ""
+help[2]:
+  - Run `tasks-axi start blocked-refresh` to move it to in flight
+  - Run `tasks-axi block blocked-refresh --by <other>` to record a dependency
+[exit 0]
+$ bin/fm-tasks-axi.sh add other-refresh 'Queued for unrelated repository' --repo other
+ok: added other-refresh (repo other) -> Queued
+task:
+  id: other-refresh
+  title: Queued for unrelated repository
+  state: queued
+  blocked: no
+  blocked_by: none
+  held: no
+  hold_reason: "-"
+  hold_kind: "-"
+  hold_until: "-"
+  kind: task
+  repo: other
+  priority: "-"
+  created: 2026-12-02
+  closed: "-"
+  deps: none
+  links: none
+  body: ""
+help[2]:
+  - Run `tasks-axi start other-refresh` to move it to in flight
+  - Run `tasks-axi block other-refresh --by <other>` to record a dependency
+[exit 0]
+Before startup: HEAD=97ce362bba73813b2ebbea7a80ea35b66c7c093c, checkout and Git file digest=40f35484d734954d040e3286aa6752517cd5202b51a218baf925ea928a0e66f7
+$ bin/fm-bootstrap.sh
+NEEDS_GH_AUTH
+BOOTSTRAP_INFO: project clone refresh: 1 of 3 project clones have no work under way or queued, so they refresh when work on them starts
+BOOTSTRAP_INFO: project clone refresh: handoff: skipped: repository github.com/example/handoff has a project work block
+[exit 0]
+$ git -C <disposable-lab>/primary/projects/other rev-parse HEAD
+4467384783b00e2fca4a1ae883a3527a3c2ad683
+[exit 0]
+$ git -C <disposable-lab>/primary/projects/idle rev-parse HEAD
+39ccf9c60db2ccee61075b2b9db84c4c2270cb2d
+[exit 0]
+After startup: HEAD=97ce362bba73813b2ebbea7a80ea35b66c7c093c, checkout and Git file digest=40f35484d734954d040e3286aa6752517cd5202b51a218baf925ea928a0e66f7
+$ bin/fm-fleet-sync.sh
+handoff: skipped: repository github.com/example/handoff has a project work block
+idle: synced 39ccf9c..4467384
+other: already current
+[exit 0]
+$ git -C <disposable-lab>/primary/projects/idle rev-parse HEAD
+4467384783b00e2fca4a1ae883a3527a3c2ad683
+[exit 0]
+After full sweep: HEAD=97ce362bba73813b2ebbea7a80ea35b66c7c093c, checkout and Git file digest=40f35484d734954d040e3286aa6752517cd5202b51a218baf925ea928a0e66f7
+$ bin/fm-fleet-sync.sh <disposable-lab>/primary/projects/handoff
+handoff: skipped: repository github.com/example/handoff has a project work block
+[exit 0]
+After explicit-path sync: HEAD=97ce362bba73813b2ebbea7a80ea35b66c7c093c, checkout and Git file digest=40f35484d734954d040e3286aa6752517cd5202b51a218baf925ea928a0e66f7
+Owner removed the only block entry.
+$ bin/fm-fleet-sync.sh <disposable-lab>/primary/projects/handoff
+handoff: pruned landed
+handoff: recovered: re-attached main, synced 97ce362..e89f81b
+[exit 0]
+$ git -C <disposable-lab>/primary/projects/handoff rev-parse HEAD
+e89f81b50e38f2286ba11e2443de6bb75cd3b11e
+[exit 0]
+$ git -C <disposable-lab>/primary/projects/handoff symbolic-ref --short HEAD
+main
+[exit 0]
+$ git -C <disposable-lab>/primary/projects/handoff show-ref
+e89f81b50e38f2286ba11e2443de6bb75cd3b11e refs/heads/main
+e89f81b50e38f2286ba11e2443de6bb75cd3b11e refs/remotes/origin/HEAD
+e89f81b50e38f2286ba11e2443de6bb75cd3b11e refs/remotes/origin/main
+[exit 0]

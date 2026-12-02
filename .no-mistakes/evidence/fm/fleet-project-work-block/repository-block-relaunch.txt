@@ -1,0 +1,37 @@
+Worker before relaunch: HEAD=2c875e7b44dd772e5a7dc9693fed24ee404cbdd1, checkout and Git file digest=26b8f8ae8ecdc97a67ed308a1952596cc9f9dd124d28dfdb5b6fc52d28500f15
+$ {run-worktree}/.repository-block-live/prefix/bin/tmux -L fm-lab -f /dev/null new-session -x 115 -y 34 -d -s firstmate -n fm-live-worker -c <disposable-lab>/worker codex --no-daemon --disable hooks --no-alt-screen
+
+[exit 0]
+Real Codex pane before relaunch:
+>_ OpenAI Codex (v0.170.0)
+     {run-worktree}/…/relaunch.2we0ag0f/worker
+
+
+› Ask Codex to do anything
+
+  ? for shortcuts
+$ {run-worktree}/.repository-block-live/prefix/bin/tmux -L fm-lab display-message -p -t firstmate:fm-live-worker '#{pane_id} #{pane_pid} #{pane_current_command} #{pane_dead}'
+%0 74588 codex 0
+[exit 0]
+$ bin/fm-control.sh live-worker relaunch --note 'Continue the work.'
+fm-gate-refuse: gate agent lifecycle permitted only against lab home {run-worktree}/.r
+error: relaunch refused: repository github.com/example/handoff has a project work block
+[exit 1]
+$ bin/fm-spawn.sh live-worker --relaunch --harness codex
+fm-gate-refuse: gate agent lifecycle permitted only against lab home {run-worktree}/.r
+●━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+●  WATCHER DOWN - SUPERVISION IS OFF
+●  1 task(s) in flight, but no watcher has a fresh beacon (last beat: never, grace 300s).
+●  Trust the emitted supervision protocol for this harness; do not use shell & for watcher repair.
+●  This is a supervision warning only; the guarded operation WILL still run.
+●  repair missing watcher supervision with a foreground checkpoint: bin/fm-watch-checkpoint.sh --seconds 180.
+●━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+error: relaunch refused: repository github.com/example/handoff has a project work block
+[exit 1]
+$ {run-worktree}/.repository-block-live/prefix/bin/tmux -L fm-lab display-message -p -t firstmate:fm-live-worker '#{pane_id} #{pane_pid} #{pane_current_command} #{pane_dead}'
+%0 74588 codex 0
+[exit 0]
+Worker after both relaunch refusals: HEAD=2c875e7b44dd772e5a7dc9693fed24ee404cbdd1, checkout and Git file digest=26b8f8ae8ecdc97a67ed308a1952596cc9f9dd124d28dfdb5b6fc52d28500f15
+$ {run-worktree}/.repository-block-live/prefix/bin/tmux -L fm-lab kill-server
+
+[exit 0]

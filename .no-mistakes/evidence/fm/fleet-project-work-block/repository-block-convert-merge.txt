@@ -1,0 +1,31 @@
+$ bin/fm-promote.sh scout --mode direct-PR --yolo off
+●━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+●  WATCHER DOWN - SUPERVISION IS OFF
+●  1 task(s) in flight, but no watcher has a fresh beacon (last beat: never, grace 300s).
+●  Trust the emitted supervision protocol for this harness; do not use shell & for watcher repair.
+●  This is a supervision warning only; the guarded operation WILL still run.
+●  repair missing watcher supervision with a foreground checkpoint: bin/fm-watch-checkpoint.sh --seconds 180.
+●━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+error: promotion refused: repository github.com/example/handoff has a project work block
+[exit 1]
+kind=scout
+$ git -C <disposable-lab>/primary/projects/handoff rev-parse HEAD
+f1cf5dbe68f430e07f0da4ae78d0f1878e8b7635
+[exit 0]
+$ bin/fm-merge-local.sh approved
+WARNING: watcher still down (same stale episode; last beat: never, grace 300s) - full banner already printed this episode.
+error: local merge refused: repository github.com/example/handoff has a project work block
+[exit 1]
+$ git -C <disposable-lab>/primary/projects/handoff rev-parse HEAD
+f1cf5dbe68f430e07f0da4ae78d0f1878e8b7635
+[exit 0]
+$ bin/fm-pr-merge.sh pr https://github.com/example/handoff/pull/7
+error: PR merge refused: repository github.com/example/handoff has a project work block
+[exit 1]
+$ bin/fm-pr-merge.sh pr https://gitlab.example/org/group/project/-/merge_requests/7
+error: PR merge refused: repository gitlab.example/org/group/project has a project work block
+[exit 1]
+$ bin/fm-merge-local.sh approved
+WARNING: watcher still down (same stale episode; last beat: never, grace 300s) - full banner already printed this episode.
+merged fm/approved into local main (f1cf5db -> 17abacf) in <disposable-lab>/primary/projects/handoff
+[exit 0]

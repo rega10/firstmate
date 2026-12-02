@@ -1,0 +1,23 @@
+Before forced cleanup: HEAD=f280e2cec49f06a3c13dc068292de2442d007929, checkout and Git file digest=9669aa837964ff3fa10c73be0df64faab50c44e31dace6c711482462c0321d64
+$ bin/fm-teardown.sh retained --force
+fm-gate-refuse: gate agent lifecycle permitted only against lab home <disposable-lab>/primary
+●━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+●  WATCHER DOWN - SUPERVISION IS OFF
+●  1 task(s) in flight, but no watcher has a fresh beacon (last beat: never, grace 300s).
+●  Trust the emitted supervision protocol for this harness; do not use shell & for watcher repair.
+●  This is a supervision warning only; the guarded operation WILL still run.
+●  repair missing watcher supervision with a foreground checkpoint: bin/fm-watch-checkpoint.sh --seconds 180.
+●━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+error: teardown refused: repository github.com/example/handoff has a project work block
+[exit 1]
+After forced cleanup refusal: HEAD=f280e2cec49f06a3c13dc068292de2442d007929, checkout and Git file digest=9669aa837964ff3fa10c73be0df64faab50c44e31dace6c711482462c0321d64
+$ git -C <disposable-lab>/worker symbolic-ref --short HEAD
+fm/retained
+[exit 0]
+Idle clone before retirement: HEAD=fa2be467fd596c1c51cff88086d5bf0c9c144e35, checkout and Git file digest=b9735267264cdd7c4bb0ba9a527fb72b9684aabea9b98617b68b4da65a4585c0
+$ <disposable-lab>/runtime-code/bin/fm-teardown.sh retiring
+fm-gate-refuse: gate agent lifecycle permitted only against lab home <disposable-lab>/primary
+WARNING: watcher still down (same stale episode; last beat: never, grace 300s) - full banner already printed this episode.
+error: teardown refused: repository github.com/example/handoff has a project work block
+[exit 1]
+Idle clone after retirement refusal: HEAD=fa2be467fd596c1c51cff88086d5bf0c9c144e35, checkout and Git file digest=b9735267264cdd7c4bb0ba9a527fb72b9684aabea9b98617b68b4da65a4585c0

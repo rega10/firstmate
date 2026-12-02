@@ -1,0 +1,33 @@
+Before review with remote: HEAD=d15005f737501ab431a4fb392f05e1bd0606ee0b, checkout and Git file digest=787c7fc21dc65ad9e45dc13d5815aa54f1d7d06f50367e28b6ab90cef94f1f3a
+Worker before review with remote: HEAD=5a5b65e96f6d923afab4788325a8aeb9114a0d5f, checkout and Git file digest=c3d4675cc8b302cfaad36c96150691971c52106b57de5cdd9bf3e24f9e95c848
+$ bin/fm-review-diff.sh retained --stat
+●━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+●  WATCHER DOWN - SUPERVISION IS OFF
+●  1 task(s) in flight, but no watcher has a fresh beacon (last beat: never, grace 300s).
+●  Trust the emitted supervision protocol for this harness; do not use shell & for watcher repair.
+●  This is a supervision warning only; the guarded operation WILL still run.
+●  repair missing watcher supervision with a foreground checkpoint: bin/fm-watch-checkpoint.sh --seconds 180.
+●━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+error: review diff refused: repository github.com/example/handoff has a project work block
+[exit 1]
+$ bin/fm-review-diff.sh retained --stat
+WARNING: watcher still down (same stale episode; last beat: never, grace 300s) - full banner already printed this episode.
+error: review diff refused: repository github.com/example/handoff has a project work block
+[exit 1]
+After both fetch refusals: HEAD=d15005f737501ab431a4fb392f05e1bd0606ee0b, checkout and Git file digest=787c7fc21dc65ad9e45dc13d5815aa54f1d7d06f50367e28b6ab90cef94f1f3a
+Worker after both fetch refusals: HEAD=5a5b65e96f6d923afab4788325a8aeb9114a0d5f, checkout and Git file digest=c3d4675cc8b302cfaad36c96150691971c52106b57de5cdd9bf3e24f9e95c848
+Before local-only review with block in effect: HEAD=d15005f737501ab431a4fb392f05e1bd0606ee0b, checkout and Git file digest=81798bf55fbb3f6ca9c510648e8a5b9889f00109fde1d05977642d894f51d29e
+$ bin/fm-review-diff.sh retained
+diff base: main
+ example.txt | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+
+diff --git a/example.txt b/example.txt
+index a57d06c..bc19db6 100644
+--- a/example.txt
++++ b/example.txt
+@@ -1 +1 @@
+-Initial revision
++Read-only review example
+[exit 0]
+After local-only review: HEAD=d15005f737501ab431a4fb392f05e1bd0606ee0b, checkout and Git file digest=81798bf55fbb3f6ca9c510648e8a5b9889f00109fde1d05977642d894f51d29e

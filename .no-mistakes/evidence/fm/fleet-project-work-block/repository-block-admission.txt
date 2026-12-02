@@ -1,0 +1,43 @@
+$ bin/fm-tasks-axi.sh add queued 'Task for handed-off repository' --repo handoff --kind ship
+ok: added queued (ship, repo handoff) -> Queued
+task:
+  id: queued
+  title: Task for handed-off repository
+  state: queued
+  blocked: no
+  blocked_by: none
+  held: no
+  hold_reason: "-"
+  hold_kind: "-"
+  hold_until: "-"
+  kind: ship
+  repo: handoff
+  priority: "-"
+  created: 2026-12-02
+  closed: "-"
+  deps: none
+  links: none
+  body: ""
+help[2]:
+  - Run `tasks-axi start queued` to move it to in flight
+  - Run `tasks-axi block queued --by <other>` to record a dependency
+[exit 0]
+Before admission: HEAD=72e74b37c65e171db2f6e4effecb97f23005b0cf, checkout and Git file digest=3c698294a3f4ee91d6e543d53ce225861322608da6de07056ab1211aeb4c937d
+$ bin/fm-spawn.sh named projects/handoff --mode no-mistakes --yolo off --harness codex --backend tmux
+fm-gate-refuse: gate agent lifecycle permitted only against lab home <disposable-lab>/primary
+error: spawn refused: repository github.com/example/handoff has a project work block
+[exit 1]
+$ bin/fm-spawn.sh queued=<disposable-lab>/primary/projects/handoff --mode no-mistakes --yolo off --harness codex --backend tmux
+fm-gate-refuse: gate agent lifecycle permitted only against lab home <disposable-lab>/primary
+fm-gate-refuse: gate agent lifecycle permitted only against lab home <disposable-lab>/primary
+error: spawn refused: repository github.com/example/handoff has a project work block
+batch: FAILED to spawn queued (<disposable-lab>/primary/projects/handoff)
+[exit 1]
+$ bin/fm-tasks-axi.sh list --state queued
+count: 1
+tasks[1]{id,state,kind,repo,title}:
+  queued,queued,ship,handoff,Task for handed-off repository
+help[1]:
+  - Run `tasks-axi show <id>` for full notes on a task
+[exit 0]
+After admission refusals: HEAD=72e74b37c65e171db2f6e4effecb97f23005b0cf, checkout and Git file digest=3c698294a3f4ee91d6e543d53ce225861322608da6de07056ab1211aeb4c937d

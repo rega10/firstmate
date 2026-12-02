@@ -1,0 +1,134 @@
+Before remote refresh: HEAD=a96c65e754742c936f8d6a174572a350a2dc6d84, checkout and Git file digest=2ac8c0a85e5467f07c328417d9cc4fc3be9df1856d3b016a7e6fd27c43a76661
+Transport: OpenSSH client over loopback SSH, with a pinned disposable host key.
+The SSH lab dispatches to the real Firstmate inheritance receiver.
+$ bin/fm-remote-inherit-push.sh remote-mate 1
+unchanged: config/claude-automic-vault
+Connection to 127.0.0.1 closed by remote host.
+unchanged: config/crew-dispatch.json
+unchanged: config/dispatch-never-send
+unchanged: config/crew-harness
+Connection to 127.0.0.1 closed by remote host.
+unchanged: config/backlog-backend
+Connection to 127.0.0.1 closed by remote host.
+unchanged: config/backend
+unchanged: config/herdr-presentation-spaces
+Connection to 127.0.0.1 closed by remote host.
+unchanged: config/startup-memory-budget
+unchanged: config/trace-context
+Connection to 127.0.0.1 closed by remote host.
+unchanged: config/launch-env-allowlist
+Connection to 127.0.0.1 closed by remote host.
+unchanged: config/claude-permission-mode
+unchanged: config/lavish-axi-host
+Connection to 127.0.0.1 closed by remote host.
+unchanged: config/keep-ai-trailers
+Connection to 127.0.0.1 closed by remote host.
+unchanged: config/supervision-host-off
+Connection to 127.0.0.1 closed by remote host.
+pushed: data/captain-shared.md
+Connection to 127.0.0.1 closed by remote host.
+pushed: config/project-work-block
+Connection to 127.0.0.1 closed by remote host.
+[exit 0]
+Remote inherited declaration: github.com/example/handoff
+$ bin/fm-fleet-sync.sh <disposable-lab>/remote-mate/projects/remote-copy
+remote-copy: skipped: repository github.com/example/handoff has a project work block
+[exit 0]
+After remote refresh: HEAD=a96c65e754742c936f8d6a174572a350a2dc6d84, checkout and Git file digest=2ac8c0a85e5467f07c328417d9cc4fc3be9df1856d3b016a7e6fd27c43a76661
+$ bin/fm-on.sh remote-mate fm-remote-inherit.sh absent config/project-work-block 0 e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855 2
+error: clearing the project work block requires an empty put
+Connection to 127.0.0.1 closed by remote host.
+[exit 1]
+$ bin/fm-remote-inherit-push.sh remote-mate 3
+unchanged: config/claude-automic-vault
+Connection to 127.0.0.1 closed by remote host.
+unchanged: config/crew-dispatch.json
+Connection to 127.0.0.1 closed by remote host.
+unchanged: config/dispatch-never-send
+Connection to 127.0.0.1 closed by remote host.
+unchanged: config/crew-harness
+unchanged: config/backlog-backend
+Connection to 127.0.0.1 closed by remote host.
+unchanged: config/backend
+unchanged: config/herdr-presentation-spaces
+Connection to 127.0.0.1 closed by remote host.
+unchanged: config/startup-memory-budget
+unchanged: config/trace-context
+unchanged: config/launch-env-allowlist
+unchanged: config/claude-permission-mode
+unchanged: config/lavish-axi-host
+Connection to 127.0.0.1 closed by remote host.
+unchanged: config/keep-ai-trailers
+Connection to 127.0.0.1 closed by remote host.
+unchanged: config/supervision-host-off
+Connection to 127.0.0.1 closed by remote host.
+unchanged: data/captain-shared.md
+Connection to 127.0.0.1 closed by remote host.
+[exit 0]
+$ bin/fm-fleet-sync.sh <disposable-lab>/remote-mate/projects/remote-copy
+remote-copy: skipped: repository github.com/example/handoff has a project work block
+[exit 0]
+After deleting only the source: HEAD=a96c65e754742c936f8d6a174572a350a2dc6d84, checkout and Git file digest=2ac8c0a85e5467f07c328417d9cc4fc3be9df1856d3b016a7e6fd27c43a76661
+$ bin/fm-remote-inherit-push.sh remote-mate 4
+unchanged: config/claude-automic-vault
+Connection to 127.0.0.1 closed by remote host.
+unchanged: config/crew-dispatch.json
+unchanged: config/dispatch-never-send
+Connection to 127.0.0.1 closed by remote host.
+unchanged: config/crew-harness
+unchanged: config/backlog-backend
+Connection to 127.0.0.1 closed by remote host.
+unchanged: config/backend
+unchanged: config/herdr-presentation-spaces
+Connection to 127.0.0.1 closed by remote host.
+unchanged: config/startup-memory-budget
+Connection to 127.0.0.1 closed by remote host.
+unchanged: config/trace-context
+Connection to 127.0.0.1 closed by remote host.
+unchanged: config/launch-env-allowlist
+unchanged: config/claude-permission-mode
+Connection to 127.0.0.1 closed by remote host.
+unchanged: config/lavish-axi-host
+unchanged: config/keep-ai-trailers
+Connection to 127.0.0.1 closed by remote host.
+unchanged: config/supervision-host-off
+unchanged: data/captain-shared.md
+Connection to 127.0.0.1 closed by remote host.
+pushed: config/project-work-block
+[exit 0]
+Remote inherited declaration size: 0 bytes.
+$ bin/fm-fleet-sync.sh <disposable-lab>/remote-mate/projects/remote-copy
+remote-copy: synced a96c65e..9a9a7ba
+[exit 0]
+$ git -C <disposable-lab>/remote-mate/projects/remote-copy rev-parse HEAD
+9a9a7ba346266393d26f0dc717ba8d5aecd44bd5
+[exit 0]
+The SSH lab now runs the receiver from the base commit.
+$ bin/fm-remote-inherit-push.sh remote-mate 5
+unchanged: config/claude-automic-vault
+Connection to 127.0.0.1 closed by remote host.
+unchanged: config/crew-dispatch.json
+Connection to 127.0.0.1 closed by remote host.
+unchanged: config/dispatch-never-send
+Connection to 127.0.0.1 closed by remote host.
+unchanged: config/crew-harness
+Connection to 127.0.0.1 closed by remote host.
+unchanged: config/backlog-backend
+Connection to 127.0.0.1 closed by remote host.
+unchanged: config/backend
+unchanged: config/herdr-presentation-spaces
+Connection to 127.0.0.1 closed by remote host.
+unchanged: config/startup-memory-budget
+unchanged: config/trace-context
+unchanged: config/launch-env-allowlist
+Connection to 127.0.0.1 closed by remote host.
+unchanged: config/claude-permission-mode
+unchanged: config/lavish-axi-host
+unchanged: config/keep-ai-trailers
+unchanged: config/supervision-host-off
+pushed: data/captain-shared.md
+Connection to 127.0.0.1 closed by remote host.
+error: remote handoff unconfirmed for remote-mate: could not publish config/project-work-block
+error: path is not remote inherited material: config/project-work-block
+[exit 1]
+Remote shared preferences include the synthetic update.
