@@ -730,6 +730,19 @@ test_bootstrap_relays_on_demand_summary_as_info() {
   pass "bootstrap refreshes only active clones and relays the summary as BOOTSTRAP_INFO"
 }
 
+test_explicit_sync_does_not_require_wake_state() {
+  local home clone out
+  home=$(new_home)
+  clone=$(build_pair "$home" no-wake-state)
+  advance_origin "$home" no-wake-state C1
+  : > "$home/state-obstruction"
+  out=$(FM_STATE_OVERRIDE="$home/state-obstruction/state" run_sync "$home" "$clone") ||
+    fail 'explicit fleet sync required writable wake state'
+  assert_contains "$out" 'no-wake-state: synced' 'explicit fleet sync did not report the refresh'
+  assert_equals "$(head_sha "$home/work-no-wake-state")" "$(head_sha "$clone")" 'explicit fleet sync did not update the checkout'
+  pass 'explicit fleet sync refreshes a clone even when the wake state path is obstructed'
+}
+
 test_project_work_block_skips_every_sync_entry() {
   require_tasks_axi "startup project work block" || return 0
   local home clone base out entry blocked_message
@@ -1027,6 +1040,7 @@ test_active_only_refreshes_repo_less_inflight_task_project
 test_active_only_manual_backend_refreshes_every_clone_silently
 test_active_only_unreadable_backlog_refreshes_every_clone
 test_bootstrap_relays_on_demand_summary_as_info
+test_explicit_sync_does_not_require_wake_state
 test_project_work_block_skips_every_sync_entry
 test_orphaned_stale_packed_refs_lock_recovers
 test_live_packed_refs_lock_is_never_removed

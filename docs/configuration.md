@@ -1245,12 +1245,14 @@ To resume Firstmate work, remove the relevant identities and confirm the update 
 
 - A local secondmate home without a parent record must establish its binding before it can rely on the block.
 - Firstmate matches custom SSH host aliases literally, so list every remote identity, including SSH host aliases, in the block file.
+- The block cannot match remotes that use IPv6 addresses or hostnames containing underscores.
 - Git operations that recurse into submodules can update a blocked submodule from an unblocked parent repository.
 - The worktree allocator can write before Firstmate discovers a blocked identity that appears only in the allocated checkout.
 - A GitLab merge request targeting an unblocked repository can update or delete a branch in a blocked source fork.
 - Secondmate retirement can remove blocked clones in hidden directories under `projects/`.
 - A local mirror can hide a blocked identity if it appears outside the mirror's first effective `origin` fetch URL or beyond one mirror hop.
 - A review diff on a partial clone can fetch missing Git objects even when Firstmate requests no explicit fetch.
+- A local review diff can write Git's text conversion cache when a diff driver enables caching.
 
 ## Project capacity (config/project-capacity)
 

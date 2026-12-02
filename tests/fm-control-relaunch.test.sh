@@ -2154,6 +2154,11 @@ if [ -f "$D/herdr-stopped" ]; then
   exit 1
 fi
 case "${1:-} ${2:-}" in
+  'session list')
+    if [ "${FM_FAKE_HERDR_BLOCK_ON_REBIND:-0}" = 1 ]; then
+      printf '{"sessions":[{"name":"fmlab","running":true,"socket_path":"%s/herdr.sock"}]}\n' "$D"
+    fi
+    exit 0 ;;
   'pane get')
     if [ "${3:-}" = "$(cat "$D/herdr-pane")" ]; then
       printf '{"result":{"pane":{"pane_id":"%s","foreground_cwd":"%s"}}}\n' \
@@ -2223,6 +2228,14 @@ case "${1:-} ${2:-}" in
     printf '{"result":{"tab":{"tab_id":"tabnew"},"root_pane":{"pane_id":"%%9"}}}\n'
     # From here on the new pane is the one that reads back.
     printf '%s' '%9' > "$D/herdr-pane"
+    if [ "${FM_FAKE_HERDR_BLOCK_ON_REBIND:-0}" = 1 ]; then
+      printf '%s\n' github.com/example/rebind > "$FM_HOME/config/project-work-block"
+    fi
+    exit 0 ;;
+  'pane close')
+    if [ "${FM_FAKE_HERDR_BLOCK_ON_REBIND:-0}" = 1 ] && [ "${3:-}" = "$(cat "$D/herdr-pane")" ]; then
+      printf '%s' '%none' > "$D/herdr-pane"
+    fi
     exit 0 ;;
 esac
 exit 0
@@ -2418,6 +2431,26 @@ test_herdr_rebind_stays_in_the_recorded_session() {
   [ "$(meta_field "$dir" rl73 herdr_pane_id)" = '%9' ] \
     || fail "the rebound record should name the pane the reclaim minted, got $(meta_field "$dir" rl73 herdr_pane_id)"
   pass "reclaim: a herdr rebind is created in the session the record names, never the ambient one"
+}
+
+test_herdr_rebind_closes_a_blocked_replacement() {
+  local dir out before rc=0
+  herdr_case_or_skip blocked-herdr-rebind rl-block-rebind fmlab '%none' || {
+    echo 'skip - herdr rebind needs jq'
+    return 0
+  }
+  dir=$HERDR_CASE_DIR
+  mkdir -p "$dir/home/config"
+  git -C "$dir/wt" remote add upstream git@github.com:example/rebind.git
+  before=$(cat "$dir/home/state/rl-block-rebind.meta")
+  out=$(FM_FAKE_HERDR_BLOCK_ON_REBIND=1 run_spawn "$dir" rl-block-rebind --relaunch --harness claude) || rc=$?
+
+  expect_code 1 "$rc" "a block installed during Herdr rebind must refuse: $out"
+  assert_contains "$out" 'repository github.com/example/rebind has a project work block' 'rebind missed the late block'
+  assert_grep 'pane close %9 --session fmlab' "$dir/fake/herdr-log" 'rebind did not close its new pane'
+  assert_equals '%none' "$(cat "$dir/fake/herdr-pane")" 'the refused replacement pane is still open'
+  assert_equals "$before" "$(cat "$dir/home/state/rl-block-rebind.meta")" 'refused rebind changed the task record'
+  pass 'a late repository block closes the new Herdr pane and preserves the task record'
 }
 
 test_herdr_reclaim_refuses_an_agent_that_came_back() {
@@ -2709,6 +2742,7 @@ test_herdr_relaunch_resumes_only_the_registered_pi_session
 test_herdr_reclaim_adopts_a_pane_that_outlived_its_server
 test_herdr_exit_reports_already_stopped_when_the_pane_outlived_its_server
 test_herdr_rebind_stays_in_the_recorded_session
+test_herdr_rebind_closes_a_blocked_replacement
 test_herdr_reclaim_refuses_an_agent_that_came_back
 test_herdr_reclaim_keeps_the_task_whole
 test_herdr_reclaim_of_a_secondmate_names_its_own_owner

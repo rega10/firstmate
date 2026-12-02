@@ -3658,9 +3658,16 @@ validate_spawn_worktree() { # <source> <inspect-target>
   local source=$1 inspect_target=$2
   if ! spawn_worktree_isolated "$WT"; then
     echo "error: $source did not yield an isolated worktree (resolved '$WT'; worktree root '${SPAWN_WT_TOP:-none}'; spawning project '$PROJ_ABS'; $SPAWN_WT_REASON); refusing to launch to avoid tangling the primary checkout. Inspect target $inspect_target" >&2
-    exit 1
+    return 1
   fi
-  fm_project_work_block_check "$FM_HOME" spawn '' "$PROJ_ABS" "$WT" || exit 1
+  fm_project_work_block_check "$FM_HOME" spawn '' "$PROJ_ABS" "$WT"
+}
+
+spawn_close_refused_allocation_endpoint() {
+  if [ "$HERDR_PROJECTION_ABORT_CLEANUP" != 1 ]; then
+    fm_backend_kill "$BACKEND" "$T" "${ZELLIJ_TAB_ID:-}" "$W" ||
+      echo "warning: could not close refused task $ID's allocation endpoint $T" >&2
+  fi
 }
 
 refuse_recorded_spawn_worktree() { # [<returned-worktree>]; absent checks the pool before acquisition
@@ -4057,7 +4064,7 @@ if [ "$RELAUNCH" -eq 1 ]; then
     # (docs/herdr-backend.md "Presentation spaces").
     #
     # KNOWN LIMITATION (bead fm-herdr-rebind-leak-20260913): the tab minted
-    # below is registered with no abort cleanup, so a later refusal leaves that
+    # below has no general abort cleanup, so some later refusals leave that
     # pane behind and a retry mints another. Documented in
     # docs/agent-control.md rather than fixed here, because the remedy is
     # machinery the ordinary flat spawn path does not have either.
@@ -4346,7 +4353,7 @@ EOF
       echo "error: orca did not return a worktree id/path for $W" >&2
       exit 1
     fi
-    validate_spawn_worktree "orca worktree create" "$W"
+    validate_spawn_worktree "orca worktree create" "$W" || exit 1
     if [ -z "$ORCA_TERMINAL" ]; then
       ORCA_TERMINAL=$(fm_backend_orca_terminal_create "$ORCA_WORKTREE_ID" "$W") || exit 1
     fi
@@ -4728,7 +4735,7 @@ agy_spawn_fail() {  # <detail>
 }
 
 if [ "$RELAUNCH" -eq 1 ] && [ "$BACKEND" = orca ]; then
-  [ "$KIND" = secondmate ] || validate_spawn_worktree "relaunch" "$T"
+  [ "$KIND" = secondmate ] || validate_spawn_worktree "relaunch" "$T" || exit 1
 elif [ "$RELAUNCH" -eq 1 ]; then
   # No worktree is acquired: the recorded one is reused as-is. What must be
   # proven instead is that the adopted endpoint's shell is actually sitting in
@@ -4761,16 +4768,16 @@ elif [ "$RELAUNCH" -eq 1 ]; then
       exit 1
     fi
   fi
-  [ "$KIND" = secondmate ] || validate_spawn_worktree "relaunch" "$T"
+  if [ "$KIND" != secondmate ] && ! validate_spawn_worktree "relaunch" "$T"; then
+    [ "$RELAUNCH_REBIND" -eq 0 ] || spawn_close_refused_allocation_endpoint
+    exit 1
+  fi
 elif [ "$KIND" != secondmate ] && [ "$BACKEND" != orca ]; then
   # Only legacy records need the pool-wide guard: Treehouse skips durable
   # leases under its allocator lock before refreshing any checkout.
   if ! refuse_recorded_spawn_worktree ||
      ! fm_project_work_block_check "$FM_HOME" spawn '' "$PROJ_ABS"; then
-    if [ "$HERDR_PROJECTION_ABORT_CLEANUP" != 1 ]; then
-      fm_backend_kill "$BACKEND" "$T" "${ZELLIJ_TAB_ID:-}" "$W" ||
-        echo "warning: could not close refused task $ID's allocation endpoint $T" >&2
-    fi
+    spawn_close_refused_allocation_endpoint
     exit 1
   fi
   TREEHOUSE_LEASE_HOLDER="$(real_path_or_raw "$FM_HOME"):$ID"
@@ -4790,14 +4797,11 @@ elif [ "$KIND" != secondmate ] && [ "$BACKEND" != orca ]; then
   TREEHOUSE_LEASE_ID=$(printf '%s\n' "$treehouse_receipt" | jq -r .lease_id)
   SPAWN_TREEHOUSE_LEASE_ACQUIRED=1
 
-  validate_spawn_worktree "treehouse get" "$T"
-  if ! refuse_recorded_spawn_worktree "$WT"; then
+  if ! validate_spawn_worktree "treehouse get" "$T" ||
+     ! refuse_recorded_spawn_worktree "$WT"; then
     # Projected Herdr endpoints already have exact abort cleanup registered.
     # Other backends close only this spawn's new endpoint, never the held copy.
-    if [ "$HERDR_PROJECTION_ABORT_CLEANUP" != 1 ]; then
-      fm_backend_kill "$BACKEND" "$T" "${ZELLIJ_TAB_ID:-}" "$W" ||
-        echo "warning: could not close refused task $ID's allocation endpoint $T" >&2
-    fi
+    spawn_close_refused_allocation_endpoint
     exit 1
   fi
 

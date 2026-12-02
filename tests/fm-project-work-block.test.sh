@@ -142,15 +142,34 @@ test_configured_identity_survives_url_rewrite() {
 }
 
 test_selected_checkout_is_checked() {
-  local wt="$TMP_ROOT/blocked-worker" head out rc=0
+  local wt="$TMP_ROOT/blocked-worker" endpoint="$TMP_ROOT/wrong-checkout.window" fakebin head out rc=0
+  fakebin=$(fm_test_make_spawn_fakebin "$TMP_ROOT/blocked-checkout-tools" gh gh-axi no-mistakes)
+  mv "$fakebin/tmux" "$fakebin/tmux-base"
+  cat > "$fakebin/tmux" <<'SH'
+#!/usr/bin/env bash
+case "${1:-}" in
+  new-window) touch "$FM_FAKE_ALLOCATION_ENDPOINT" ;;
+  kill-window)
+    [ "$*" = 'kill-window -t =firstmate:=fm-wrong-checkout' ] || exit 1
+    rm "$FM_FAKE_ALLOCATION_ENDPOINT"
+    ;;
+esac
+exec "$(dirname "$0")/tmux-base" "$@"
+SH
+  chmod +x "$fakebin/tmux"
   git -C "$HOME_DIR/projects/first-project" worktree add -q -b fm/wrong-checkout "$wt"
   head=$(git -C "$wt" rev-parse HEAD)
-  out=$(spawn wrong-checkout "$HOME_DIR/projects/other-project" "$wt") || rc=$?
+  brief wrong-checkout
+  out=$(FM_FAKE_ALLOCATION_ENDPOINT="$endpoint" fm_test_run_spawn "$HOME_DIR" "$wt" "$fakebin" \
+    wrong-checkout "$HOME_DIR/projects/other-project" --mode no-mistakes --yolo off) || rc=$?
   [ "$rc" -ne 0 ] || fail 'a blocked worker checkout was accepted for another project'
   assert_contains "$out" 'has a project work block' 'the selected checkout did not reach the work block'
   [ "$(git -C "$wt" rev-parse HEAD)" = "$head" ] || fail 'the blocked checkout was refreshed'
+  [ ! -e "$endpoint" ] || fail 'a blocked selected checkout left its tmux window open'
+  [ -d "$fakebin/.treehouse-leases" ] && [ -z "$(ls -A "$fakebin/.treehouse-leases")" ] ||
+    fail 'the refused checkout did not acquire and return its lease'
   [ ! -e "$HOME_DIR/state/wrong-checkout.meta" ] || fail 'a worker with the blocked checkout was recorded'
-  pass 'a blocked selected checkout is refused before it is refreshed'
+  pass 'a blocked selected checkout closes its tmux window and returns its lease without refreshing'
 }
 
 test_aliases_and_queued_start() {
@@ -352,7 +371,9 @@ while IFS= read -r -d '' arg; do args+=("$arg"); done < <(printf '%s' "$6" | bas
 FM_HOME="$home" FM_STATE_OVERRIDE="$home/state" exec "$root/bin/${args[0]}" "${args[@]:1}"
 SH
   chmod +x "$transport"
+  : > "$TMP_ROOT/inherit-state-obstruction"
   FM_HOME="$mate" FM_CONFIG_OVERRIDE="$alternate" FM_SSH_BIN="$transport" \
+    FM_STATE_OVERRIDE="$TMP_ROOT/inherit-state-obstruction/state" \
     bash "$ROOT/bin/fm-remote-inherit-push.sh" remote-block 1 >/dev/null || fail 'remote inheritance refused the block'
   cmp -s "$block" "$remote/config/project-work-block" || fail 'remote inheritance sent a different declaration'
   printf '%s\n' schema=fm-secondmate-parent.v1 route=remote parent_host=fixture > "$remote/.fm-secondmate-parent"
@@ -367,6 +388,7 @@ SH
   assert_contains "$out" 'has a project work block' 'the persisted remote work block was not read by the later process'
   mv "$block" "$block.saved"
   FM_HOME="$mate" FM_CONFIG_OVERRIDE="$alternate" FM_SSH_BIN="$transport" \
+    FM_STATE_OVERRIDE="$TMP_ROOT/inherit-state-obstruction/state" \
     bash "$ROOT/bin/fm-remote-inherit-push.sh" remote-block 2 >/dev/null || fail 'remote inheritance refused to clear the block'
   mv "$block.saved" "$block"
   [ ! -e "$remote/config/project-work-block" ] || fail 'remote inheritance kept the removed block'
