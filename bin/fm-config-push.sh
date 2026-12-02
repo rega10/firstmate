@@ -9,11 +9,11 @@
 # home= from data/secondmates.md for older meta records, and reuses the same
 # propagation machinery as bootstrap, but deliberately does not
 # fast-forward tracked files.
-# After a successful per-home propagation that changes any allowlisted config/*
-# item, local routes receive the generation-specific literal-content pointer from
-# fm-config-inherit-lib.sh. Remote routes receive one durable marked reread nudge
-# through their SSH route. Unchanged config and data/captain-shared.md-only
-# updates send no reread unless a previous send failure is pending for that home.
+# Changed local config/* items trigger the generation-specific literal-content
+# pointer from fm-config-inherit-lib.sh. A local data/captain-shared.md-only
+# update does not trigger that pointer. Remote routes also consider changes to
+# shared captain preferences. See docs/remote-secondmates.md for remote rereads
+# after a partial transfer. Pending rereads can retry without another change.
 # Warnings-only skips exit 0; real propagation or reread-send errors exit non-zero.
 set -u
 

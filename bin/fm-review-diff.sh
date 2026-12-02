@@ -7,11 +7,12 @@
 # A task whose meta records base_branch= (bin/fm-spawn.sh) compares against
 # origin/<base_branch> instead of the default branch.
 # When state/<id>.meta records pr= as a GitHub pull-request URL or a bare
-# number for an open PR, the compare side is ALWAYS a freshly fetched
-# refs/pull/<n>/head by default so review stays current after no-mistakes fix
-# rounds push to the PR. A recorded pr_head= is only a fallback when fetch fails
-# (stale recorded SHAs must never win over a reachable remote PR head). If
+# number for an open PR, prefer a fresh refs/pull/<n>/head from origin so review
+# stays current after no-mistakes fix rounds push to the PR. A recorded pr_head=
+# is only a fallback when no origin fetch is available or that fetch fails. If
 # neither PR head can be resolved, fall back to the local branch with a warning.
+# A diff that would explicitly fetch must pass the project work block check
+# before either fetch. See docs/configuration.md for the handoff contract.
 # A GitLab merge request and a Gerrit change expose no comparable ref and record
 # no pr_head, so a task recording one always takes that warning path;
 # docs/architecture.md owns that fallback. Without pr=, compare the task's

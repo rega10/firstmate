@@ -265,7 +265,7 @@ test_review_and_cleanup_preserve_repository() {
   [ "$(git -C "$wt" rev-parse origin/main)" = "$base" ] || fail 'the fixture updated the tracking ref before review'
   for ref in 'pr=7' 'pr='; do
     fm_write_meta "$meta" 'kind=scout' 'branch=fm/retained' 'window=firstmate:fm-retained' \
-      'endpoint_task_id=retained' "project=$project" "worktree=$wt" "$ref"
+      'endpoint_task_id=retained' 'spawn_gen=s1.1.1' "project=$project" "worktree=$wt" "$ref"
     rc=0
     out=$(FM_HOME="$HOME_DIR" bash "$ROOT/bin/fm-review-diff.sh" retained --stat 2>&1) || rc=$?
     expect_code 1 "$rc" 'review should refuse to fetch from the blocked repository'

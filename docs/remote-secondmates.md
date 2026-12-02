@@ -630,9 +630,11 @@ There is no two-phase journal and no additional tasks-axi release requirement.
 
 ### Inherited-material transfer
 
-Locked startup convergence and `bin/fm-config-push.sh` transfer only the declared inherited-material allowlist.
-Changed live routes receive a marked instruction to re-read the transferred files.
+Locked startup convergence and `bin/fm-config-push.sh` transfer the files declared by [`fm-config-inherit-lib.sh`](../bin/fm-config-inherit-lib.sh).
+When the transfer changes files in a live remote home, the primary sends a marked instruction to re-read them.
 The primary records that remote nudge before delivery and retries it during locked startup convergence after a failed send.
+The remote home can receive a re-read instruction for changes that reached it even when the primary reports `remote handoff unconfirmed` for the block transfer.
+Use the [project work block procedure](configuration.md#project-work-block-configproject-work-block) to confirm the remote handoff.
 Local secondmates retain their generation-specific local pointer contract.
 Remote transfers do not copy those primary-local instruction paths.
 
@@ -672,6 +674,7 @@ It refuses while any of these holds:
 - The remote home has child work.
 - The primary has an unfinished backlog outbox.
 - A routed reply remains unresolved.
+- A [project work block](configuration.md#project-work-block-configproject-work-block) prevents cleanup in the retiring home.
 
 It closes only the retiring secondmate's panes or `2ndmate-<id>` workspace in `fm-remote`.
 It never stops the shared session or removes a sibling secondmate's workspace or panes.
