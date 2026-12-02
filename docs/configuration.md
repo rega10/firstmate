@@ -1251,6 +1251,7 @@ Confirm each applicable remote home received the update before you resume work t
 
 - A local secondmate home without a parent record must establish its binding before it can rely on the block.
 - Firstmate matches custom SSH host aliases literally, so list every remote identity, including SSH host aliases, in the block file.
+- If GitHub redirects old repository identities after a rename, list those identities alongside the current identity in the block file.
 - The block cannot match remotes that use IPv6 addresses or hostnames containing underscores.
 - HTTP(S) remotes with `.` or `..` path segments can evade the block even when Git resolves them to a listed repository.
 - Git operations that recurse into submodules can update a blocked submodule from an unblocked parent repository.
@@ -1260,6 +1261,7 @@ Confirm each applicable remote home received the update before you resume work t
 - A local mirror can hide a blocked identity if it appears outside the mirror's first effective `origin` fetch URL or beyond one mirror hop.
 - A review diff on a partial clone can fetch missing Git objects even when Firstmate requests no explicit fetch.
 - A local review diff can write Git's text conversion cache when a diff driver enables caching.
+- A leftover retry marker can cause a remote secondmate to reread shared preferences even when the preferences have not changed.
 
 ## Project capacity (config/project-capacity)
 
