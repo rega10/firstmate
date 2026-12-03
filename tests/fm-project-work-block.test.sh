@@ -351,7 +351,7 @@ test_routed_homes_and_persistence() {
   local -a push=()
   git -C "$HOME_DIR/projects/first-project" worktree add -q -b fm/routed "$wt"
   fm_test_spawn_home "$mate" codex
-  fm_test_spawn_home "$remote" codex
+  fm_test_spawn_home "$remote"
   printf '%s\n' schema=fm-secondmate-parent.v1 route=local "parent_home=$HOME_DIR" > "$mate/.fm-secondmate-parent"
   fm_test_spawn_brief "$mate" local-route 'Start a task in the routed home.'
   out=$(fm_test_run_spawn "$mate" "$wt" "$FAKEBIN" local-route "$HOME_DIR/projects/first-project" --mode no-mistakes --yolo off) || rc=$?
@@ -418,12 +418,16 @@ MD
   cmp -s "$block" "$remote/config/project-work-block" || fail 'the refused absent operation removed the block'
   printf '%s\n' schema=fm-secondmate-parent.v1 route=remote parent_host=fixture > "$remote/.fm-secondmate-parent"
   fm_test_spawn_brief "$remote" remote-route 'Start a task in the remote home.'
+  # Inheritance can remove the static harness pin. Use an explicit launch so
+  # both attempts exercise the inherited block without harness detection.
   rc=0
-  out=$(fm_test_run_spawn "$remote" "$wt" "$FAKEBIN" remote-route "$HOME_DIR/projects/first-project" --mode no-mistakes --yolo off) || rc=$?
+  out=$(fm_test_run_spawn "$remote" "$wt" "$FAKEBIN" remote-route "$HOME_DIR/projects/first-project" \
+    --harness codex --mode no-mistakes --yolo off) || rc=$?
   [ "$rc" -ne 0 ] || fail 'remote routed home started the blocked project'
   assert_contains "$out" 'has a project work block' 'remote routed home did not use its inherited work block'
   rc=0
-  out=$(fm_test_run_spawn "$remote" "$wt" "$FAKEBIN" remote-route "$HOME_DIR/projects/first-project" --mode no-mistakes --yolo off) || rc=$?
+  out=$(fm_test_run_spawn "$remote" "$wt" "$FAKEBIN" remote-route "$HOME_DIR/projects/first-project" \
+    --harness codex --mode no-mistakes --yolo off) || rc=$?
   [ "$rc" -ne 0 ] || fail 'a later process started the blocked project'
   assert_contains "$out" 'has a project work block' 'the persisted remote work block was not read by the later process'
   mv "$block" "$block.saved"
