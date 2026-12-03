@@ -1376,7 +1376,7 @@ This single-provider table is separate from the frozen legacy mapping used by `f
 - Bootstrap and typed resolution accept Codex `max` in dispatch profiles only with `gpt-5.6-luna`; canonical Codex launches follow the catalog validation and refusal contract in [`bin/fm-spawn.sh`](../bin/fm-spawn.sh).
 - An omitted model or effort means the selected harness uses its own default for that axis.
 - OpenCode receives the effort as its default `build` agent's `variant`, keyed to the resolved model, inside the `OPENCODE_CONFIG_CONTENT` JSON its launch already writes (the per-model reasoning-effort field of the config schema, verified on opencode 1.18.32); with no model resolved, the effort is recorded in task metadata but omitted from the launch.
-- Every profile array is an implicit quota-aware choice resolved through `quota-array-dispatch`.
+- The [`quota-array-dispatch` selection procedure](../.agents/skills/quota-array-dispatch/SKILL.md#live-load) explains how running workers affect manual profile-array selection and when the count applies.
 - If no dispatch rule fits, firstmate resolves `default` through the same object-or-array path before falling back to `config/crew-harness`.
 - Effort fallback and omission behavior for other harnesses follow [`harness-adapters`' model and effort contract](../.agents/skills/harness-adapters/references/common/model-and-effort.md).
 - Bootstrap reports unsupported harness/model/effort combinations as a `CREW_DISPATCH` diagnostic when they are visible in the file.
@@ -1416,7 +1416,8 @@ Firstmate invokes the resolve path directly after writing the brief, without a p
 
 **What the model receives**
 
-When on and at least one rule exists, the tool sends the project name and the brief's task-specific text as state and asks one Choice question whose options are every rule's `when` plus the fixed neutral option for no matching rule; the model never sees quota, catalogs, `why`, `use`, approvals, or confidence floors.
+When on and at least one rule exists, the tool sends the project name and the brief's task-specific text as state and asks one Choice question whose options are every rule's `when` plus the fixed neutral option for no matching rule.
+The model never sees quota, live-worker data, catalogs, `why`, `use`, approvals, or confidence floors.
 The task-specific text is the brief's `## Captain's intent` and `## Firstmate spec` sections under `# Task` that `bin/fm-brief.sh` scaffolds, read by the same parser that feeds `fm-spawn.sh` validation and the no-mistakes `--intent` contract; a brief with neither section is sent whole.
 
 When the sections are sent from a scout brief, the line `Brief kind: scout (report only)` comes first, taken from the scaffold's scout contract line; ship briefs and briefs sent whole get no kind line.
@@ -1454,7 +1455,9 @@ After the answer, code applies all remaining checks and ranking:
 - The confidence floor and the matched rule's `approval` and `floor`.
 - Each candidate's `provider` and `floor`.
 - Every applicable account-wide and model/product row from one `quota-axi --json` snapshot.
-- The numeric `spendPriority` argmax over candidates, using each candidate's limiting row.
+- The highest ranking score among eligible candidates, using `spendPriority` from each candidate's limiting row and the [live-load adjustment](../.agents/skills/quota-array-dispatch/SKILL.md#live-load) for the provider's workers in this home.
+
+See [`fm-dispatch-resolve.sh --help`](../bin/fm-dispatch-resolve.sh) for the provider counts, skipped-worker diagnostics, and adjusted score shown as `ranked`.
 
 The [shared quota library](../bin/fm-quota-axi-lib.sh) accepts schema 5 and schema 6 and implements the [account-matching contract](../.agents/skills/quota-array-dispatch/SKILL.md#1-eligibility).
 
@@ -1485,8 +1488,8 @@ No qualifying option, or two equally probable qualifying options, produces `ambi
 | --- | --- |
 | `clear` | A `profile:` line ready for `fm-spawn.sh`. |
 | `ambiguous` | Confidence below the floor with no runner-up taken. |
-| `escalate` | An approval-gated rule, unverifiable rule floor, nothing rankable, or a genuine tie. |
-| `error` | API, network, malformed response metadata, rendering, or quota-axi failure. |
+| `escalate` | An approval-gated rule, unverifiable rule floor, no rankable candidate, or a tie for the highest ranking score. |
+| `error` | API, network, malformed response metadata, rendering, quota-axi failure, or live-worker count failure. |
 
 Every result above exits 0.
 
