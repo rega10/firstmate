@@ -77,6 +77,8 @@
 . "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/fm-startup-memory-budget-lib.sh"
 # shellcheck source=bin/fm-claude-automic-vault-lib.sh
 . "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/fm-claude-automic-vault-lib.sh"
+# shellcheck source=bin/fm-path-lib.sh
+. "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/fm-path-lib.sh"
 
 # The one shared data file in this inheritance contract. There is deliberately
 # no shared learnings file.
@@ -111,8 +113,7 @@ fm_config_inherit_item_session_scoped() {  # <item>
 
 # The complete declared inherited-material set as home-relative paths, one per
 # line, in propagation order: every FM_INHERITABLE_CONFIG item under config/,
-# then the one shared data file. This is what remote senders and receivers
-# derive from, so both ends of a transfer agree by construction.
+# then the one shared data file.
 fm_config_inherit_items() {
   local item
   for item in $FM_INHERITABLE_CONFIG; do
@@ -136,6 +137,7 @@ fm_config_remote_inherit_items() {
     printf 'config/%s\n' "$item"
   done
   printf '%s\n' "$FM_SHARED_CAPTAIN_REL"
+  printf '%s\n' 'config/project-work-block'
 }
 
 fm_config_remote_absent_items() {
@@ -143,14 +145,6 @@ fm_config_remote_absent_items() {
   for item in $FM_REMOTE_LOCAL_ONLY_CONFIG; do
     printf 'config/%s\n' "$item"
   done
-}
-
-fm_config_source_present() {
-  perl -MErrno=ENOENT -e '
-    if (lstat $ARGV[0]) { print 1 }
-    elsif ($! == ENOENT) { print 0 }
-    else { die "error: cannot inspect configuration source at $ARGV[0]: $!\n" }
-  ' -- "$1"
 }
 
 fm_inherit_file_mode() {
@@ -600,7 +594,7 @@ propagate_inheritable_config() {
     fi
     src="$src_config/$item"
     dest="$dest_config/$item"
-    if ! source_present=$(fm_config_source_present "$src"); then
+    if ! source_present=$(fm_path_presence "$src"); then
       reason="cannot inspect primary source"
       warn_inheritable_config_error "$item" "$src" "$reason"
       record_inheritable_config_result "$item" error "$reason"

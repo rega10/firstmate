@@ -81,6 +81,35 @@ run_review_diff() {
     "$REVIEW_DIFF" "$@"
 }
 
+test_help_leaves_state_uninitialized() {
+  local home="$TMP_ROOT/help-home" out
+  mkdir "$home"
+  out=$(FM_HOME="$home" FM_STATE_OVERRIDE="$home/state" FM_ROOT_OVERRIDE="$ROOT" "$REVIEW_DIFF" --help 2>&1) ||
+    fail "help requires state: $out"
+  assert_contains "$out" 'usage: fm-review-diff.sh' 'help did not print usage'
+  [ ! -e "$home/state" ] || fail 'help created the state directory'
+  : > "$home/obstruction"
+  out=$(FM_HOME="$home" FM_STATE_OVERRIDE="$home/obstruction/state" FM_ROOT_OVERRIDE="$ROOT" "$REVIEW_DIFF" -h 2>&1) ||
+    fail "short help requires a writable state path: $out"
+  assert_contains "$out" 'usage: fm-review-diff.sh' 'short help did not print usage'
+  pass 'review help works without creating or requiring a state directory'
+}
+
+test_local_diff_leaves_state_untouched() {
+  local case_dir before out
+  case_dir=$(make_case local-state)
+  stale_and_pr_commits "$case_dir"
+  git -C "$case_dir/project" remote remove origin
+  write_task_meta "$case_dir"
+  before=$(ls -A "$case_dir/state")
+
+  out=$(FM_HOME="$case_dir" FM_SUPERVISION_ACTOR=main FM_GUARD_GRACE=0 run_review_diff "$case_dir" task-x1 2>&1) ||
+    fail "local diff failed: $out"
+  assert_contains "$out" '+stale-local' 'local diff did not show the recorded branch change'
+  assert_equals "$before" "$(ls -A "$case_dir/state")" 'local diff changed the state directory entries'
+  pass 'review diff with no fetch leaves Firstmate state untouched'
+}
+
 test_pr_meta_uses_pr_head_not_stale_local() {
   local case_dir out
   case_dir=$(make_case pr-head-sha)
@@ -238,6 +267,8 @@ test_recorded_base_branch_is_the_review_base() {
   pass "fm-review-diff compares a task against its recorded base branch"
 }
 
+test_help_leaves_state_uninitialized
+test_local_diff_leaves_state_untouched
 test_pr_meta_uses_pr_head_not_stale_local
 test_pr_meta_fetches_pull_head_without_recorded_sha
 test_stale_recorded_pr_head_loses_to_fetched_pull_head

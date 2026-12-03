@@ -177,6 +177,8 @@ DATA="${FM_DATA_OVERRIDE:-$FM_HOME/data}"
 . "$SCRIPT_DIR/fm-pr-lib.sh"
 # shellcheck source=bin/fm-wake-lib.sh
 . "$SCRIPT_DIR/fm-wake-lib.sh"
+# shellcheck source=bin/fm-project-work-block-lib.sh
+. "$SCRIPT_DIR/fm-project-work-block-lib.sh"
 # shellcheck source=bin/fm-worker-account-lib.sh
 . "$SCRIPT_DIR/fm-worker-account-lib.sh"
 # shellcheck source=bin/fm-exclude-tools-lib.sh
@@ -1072,6 +1074,10 @@ do_relaunch() {
   local exit_result state note_line
   local -a spawn_args
 
+  if [ "$KIND" != secondmate ]; then
+    fm_project_work_block_check "$FM_HOME" relaunch '' \
+      "$(fm_meta_get "$META" project)" "$WT" || return 1
+  fi
   require_state_verified_backend relaunch
   resolve_relaunch_profile
 

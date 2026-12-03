@@ -619,7 +619,7 @@ CONFIG="${FM_CONFIG_OVERRIDE:-$FM_HOME/config}"
 . "$SCRIPT_DIR/fm-config-inherit-lib.sh"
 # shellcheck source=bin/fm-exclude-tools-lib.sh
 . "$SCRIPT_DIR/fm-exclude-tools-lib.sh"
-if ! LAUNCH_ENV_ENABLED=$(fm_config_source_present "$CONFIG/launch-env-allowlist"); then
+if ! LAUNCH_ENV_ENABLED=$(fm_path_presence "$CONFIG/launch-env-allowlist"); then
   exit 1
 fi
 LAUNCH_ENV_NAMES=
@@ -640,7 +640,7 @@ fi
 # config/claude-permission-mode (header above): resolved once per spawn or
 # relaunch, before any mutation, so a malformed file refuses instead of
 # launching a worker on a permission posture the captain did not choose.
-if ! CLAUDE_PERM_PRESENT=$(fm_config_source_present "$CONFIG/claude-permission-mode"); then
+if ! CLAUDE_PERM_PRESENT=$(fm_path_presence "$CONFIG/claude-permission-mode"); then
   exit 1
 fi
 CLAUDE_PERMISSION_MODE=bypass
@@ -665,7 +665,7 @@ esac
 # config/lavish-axi-host is the primary-owned per-machine address for the
 # shared Lavish server. Read it once per launch and refuse malformed values so
 # every worker reaches the same server instead of starting a second one.
-if ! LAVISH_AXI_HOST_CONFIG_PRESENT=$(fm_config_source_present "$CONFIG/lavish-axi-host"); then
+if ! LAVISH_AXI_HOST_CONFIG_PRESENT=$(fm_path_presence "$CONFIG/lavish-axi-host"); then
   exit 1
 fi
 if [ "$LAVISH_AXI_HOST_CONFIG_PRESENT" = 1 ]; then
@@ -681,7 +681,7 @@ if [ "$LAVISH_AXI_HOST_CONFIG_PRESENT" = 1 ]; then
       ;;
   esac
 fi
-if ! KEEP_AI_TRAILERS=$(fm_config_source_present "$CONFIG/keep-ai-trailers"); then
+if ! KEEP_AI_TRAILERS=$(fm_path_presence "$CONFIG/keep-ai-trailers"); then
   exit 1
 fi
 SUB_HOME_MARKER=".fm-secondmate-home"
@@ -695,6 +695,8 @@ fi
 . "$SCRIPT_DIR/fm-ff-lib.sh"
 # shellcheck source=bin/fm-wake-lib.sh
 . "$SCRIPT_DIR/fm-wake-lib.sh"
+# shellcheck source=bin/fm-project-work-block-lib.sh
+. "$SCRIPT_DIR/fm-project-work-block-lib.sh"
 # shellcheck source=bin/fm-classify-lib.sh
 . "$SCRIPT_DIR/fm-classify-lib.sh"
 fm_backlog_directory_present "$STATE" "state directory" || {
@@ -1858,6 +1860,10 @@ if [ "$RELAUNCH" -eq 1 ]; then
   if [ -n "$(fm_meta_get "$RELAUNCH_META" treehouse_retiring_worktree)" ]; then
     echo "error: task $ID has a pending Treehouse return; retry teardown before spawning it again" >&2
     exit 1
+  fi
+  if [ "$(fm_meta_get "$RELAUNCH_META" kind)" != secondmate ]; then
+    fm_project_work_block_check "$FM_HOME" relaunch '' \
+      "$(fm_meta_get "$RELAUNCH_META" project)" "$(fm_meta_get "$RELAUNCH_META" worktree)" || exit 1
   fi
   fm_backend_validate_task_endpoint "$RELAUNCH_META" "$ID" || exit 1
   BACKEND=$FM_BACKEND_VALIDATED_BACKEND
@@ -3327,6 +3333,9 @@ else
   PROJ_ABS="$(cd "$(resolve_project_dir_arg "$PROJ")" && pwd)"
   WT=""
   BRIEF="$DATA/$ID/brief.md"
+  if [ "$RELAUNCH" -eq 0 ]; then
+    fm_project_work_block_check "$FM_HOME" spawn '' "$PROJ_ABS" || exit 1
+  fi
 fi
 # Project capacity admission (bin/fm-project-capacity-lib.sh owns the
 # declaration, what holds a place, and why this is race-safe). A fresh worker
@@ -3650,6 +3659,14 @@ validate_spawn_worktree() { # <source> <inspect-target>
   if ! spawn_worktree_isolated "$WT"; then
     echo "error: $source did not yield an isolated worktree (resolved '$WT'; worktree root '${SPAWN_WT_TOP:-none}'; spawning project '$PROJ_ABS'; $SPAWN_WT_REASON); refusing to launch to avoid tangling the primary checkout. Inspect target $inspect_target" >&2
     exit 1
+  fi
+  fm_project_work_block_check "$FM_HOME" spawn '' "$PROJ_ABS" "$WT"
+}
+
+spawn_close_refused_allocation_endpoint() {
+  if [ "$HERDR_PROJECTION_ABORT_CLEANUP" != 1 ]; then
+    fm_backend_kill "$BACKEND" "$T" "${ZELLIJ_TAB_ID:-}" "$W" ||
+      echo "warning: could not close refused task $ID's allocation endpoint $T" >&2
   fi
 }
 
@@ -4047,7 +4064,7 @@ if [ "$RELAUNCH" -eq 1 ]; then
     # (docs/herdr-backend.md "Presentation spaces").
     #
     # KNOWN LIMITATION (bead fm-herdr-rebind-leak-20260913): the tab minted
-    # below is registered with no abort cleanup, so a later refusal leaves that
+    # below has no general abort cleanup, so some later refusals leave that
     # pane behind and a retry mints another. Documented in
     # docs/agent-control.md rather than fixed here, because the remedy is
     # machinery the ordinary flat spawn path does not have either.
@@ -4317,6 +4334,7 @@ EOF
     T="$CMUX_WORKSPACE_ID:$CMUX_SURFACE_ID"
     ;;
   orca)
+    fm_project_work_block_check "$FM_HOME" spawn '' "$PROJ_ABS" || exit 1
     set +e
     ORCA_WT_RAW=$(fm_backend_orca_worktree_create "$PROJ_ABS" "$W")
     ORCA_WT_STATUS=$?
@@ -4335,7 +4353,7 @@ EOF
       echo "error: orca did not return a worktree id/path for $W" >&2
       exit 1
     fi
-    validate_spawn_worktree "orca worktree create" "$W"
+    validate_spawn_worktree "orca worktree create" "$W" || exit 1
     if [ -z "$ORCA_TERMINAL" ]; then
       ORCA_TERMINAL=$(fm_backend_orca_terminal_create "$ORCA_WORKTREE_ID" "$W") || exit 1
     fi
@@ -4717,7 +4735,7 @@ agy_spawn_fail() {  # <detail>
 }
 
 if [ "$RELAUNCH" -eq 1 ] && [ "$BACKEND" = orca ]; then
-  [ "$KIND" = secondmate ] || validate_spawn_worktree "relaunch" "$T"
+  [ "$KIND" = secondmate ] || validate_spawn_worktree "relaunch" "$T" || exit 1
 elif [ "$RELAUNCH" -eq 1 ]; then
   # No worktree is acquired: the recorded one is reused as-is. What must be
   # proven instead is that the adopted endpoint's shell is actually sitting in
@@ -4750,15 +4768,16 @@ elif [ "$RELAUNCH" -eq 1 ]; then
       exit 1
     fi
   fi
-  [ "$KIND" = secondmate ] || validate_spawn_worktree "relaunch" "$T"
+  if [ "$KIND" != secondmate ] && ! validate_spawn_worktree "relaunch" "$T"; then
+    [ "$RELAUNCH_REBIND" -eq 0 ] || spawn_close_refused_allocation_endpoint
+    exit 1
+  fi
 elif [ "$KIND" != secondmate ] && [ "$BACKEND" != orca ]; then
   # Only legacy records need the pool-wide guard: Treehouse skips durable
   # leases under its allocator lock before refreshing any checkout.
-  if ! refuse_recorded_spawn_worktree; then
-    if [ "$HERDR_PROJECTION_ABORT_CLEANUP" != 1 ]; then
-      fm_backend_kill "$BACKEND" "$T" "${ZELLIJ_TAB_ID:-}" "$W" ||
-        echo "warning: could not close refused task $ID's allocation endpoint $T" >&2
-    fi
+  if ! refuse_recorded_spawn_worktree ||
+     ! fm_project_work_block_check "$FM_HOME" spawn '' "$PROJ_ABS"; then
+    spawn_close_refused_allocation_endpoint
     exit 1
   fi
   TREEHOUSE_LEASE_HOLDER="$(real_path_or_raw "$FM_HOME"):$ID"
@@ -4778,14 +4797,11 @@ elif [ "$KIND" != secondmate ] && [ "$BACKEND" != orca ]; then
   TREEHOUSE_LEASE_ID=$(printf '%s\n' "$treehouse_receipt" | jq -r .lease_id)
   SPAWN_TREEHOUSE_LEASE_ACQUIRED=1
 
-  validate_spawn_worktree "treehouse get" "$T"
-  if ! refuse_recorded_spawn_worktree "$WT"; then
+  if ! validate_spawn_worktree "treehouse get" "$T" ||
+     ! refuse_recorded_spawn_worktree "$WT"; then
     # Projected Herdr endpoints already have exact abort cleanup registered.
     # Other backends close only this spawn's new endpoint, never the held copy.
-    if [ "$HERDR_PROJECTION_ABORT_CLEANUP" != 1 ]; then
-      fm_backend_kill "$BACKEND" "$T" "${ZELLIJ_TAB_ID:-}" "$W" ||
-        echo "warning: could not close refused task $ID's allocation endpoint $T" >&2
-    fi
+    spawn_close_refused_allocation_endpoint
     exit 1
   fi
 

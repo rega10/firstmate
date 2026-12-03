@@ -17,7 +17,7 @@
 # is the operator reference, and bin/fm-spawn.sh owns where the check runs.
 #
 # Declaration: config/project-capacity in the local root Firstmate home (the home
-# bin/fm-wake-lib.sh's fm_firstmate_root_home resolves), so every home on this
+# bin/fm-path-lib.sh's fm_firstmate_root_home resolves), so every home on this
 # machine reads the same number for the same machine's resources. One line per
 # project:
 #   <project-name> <capacity>

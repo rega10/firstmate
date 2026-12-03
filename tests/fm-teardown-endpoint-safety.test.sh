@@ -59,9 +59,9 @@ claim_pool_slot() {  # <case> <task-id> [home]
   printf 'task=%s\nhome=%s\n' "$id" "$home" > "$dir/pool/1/.fm-slot-owner"
 }
 
-run_case() {  # <case> <id>
+run_case() {  # <case> <id> [code-root]
   local dir=$1 id=$2
-  FM_HOME="$dir/home" FM_ROOT_OVERRIDE="$ROOT" \
+  FM_HOME="$dir/home" FM_ROOT_OVERRIDE="${3:-$ROOT}" \
   FM_RUNTIME_LOG="$dir/runtime.log" PATH="$dir/fakebin:$PATH" \
     "$TEARDOWN" "$id" --force
 }
@@ -1016,6 +1016,8 @@ test_stale_record_on_claimed_slot_retires_then_claimant_tears_down() {
 
   dir=$(make_case slot-reassigned-both-records)
   mark_case_as_treehouse_pool "$dir"
+  git -C "$dir/project" remote add origin https://github.com/example/blocked.git
+  printf '%s\n' github.com/example/blocked > "$dir/home/config/project-work-block"
   fm_write_meta "$dir/home/state/$id.meta" \
     "window=firstmate:fm-$id" "endpoint_task_id=$id" \
     "worktree=$dir/worktree" "project=$dir/project" "kind=scout"
@@ -1034,6 +1036,9 @@ test_stale_record_on_claimed_slot_retires_then_claimant_tears_down() {
   assert_present "$dir/home/state/$other.meta" "records-only teardown removed the claimant's record"
 
   : > "$dir/runtime.log"
+  assert_refused_without_mutation "$dir" "$other" "claimant teardown while handed off"
+  assert_grep 'has a project work block' "$dir/stderr" "claimant teardown missed the project work block"
+  rm "$dir/home/config/project-work-block"
   run_case "$dir" "$other" > "$dir/stdout" 2> "$dir/stderr" \
     || fail "claimant teardown failed after the stale record retired: $(cat "$dir/stderr")"
   assert_absent "$dir/home/state/$other.meta" "claimant teardown left its record"
@@ -1042,6 +1047,37 @@ test_stale_record_on_claimed_slot_retires_then_claimant_tears_down() {
     || fail "claimant teardown did not return its pool slot: $(cat "$dir/runtime.log")"
 
   pass "fm-teardown: a stale record on a claimed slot retires, then the claimant tears down"
+}
+
+test_retiring_home_leaves_reassigned_blocked_slot_alone() {
+  local dir mate parent=mate-task child=child-task other=other-task rc
+  dir=$(make_case retiring-mate-reassigned-slot)
+  mark_case_as_treehouse_pool "$dir"
+  git -C "$dir/project" remote add origin https://github.com/example/blocked.git
+  printf '%s\n' github.com/example/blocked > "$dir/home/config/project-work-block"
+  mate="$dir/mate"
+  mkdir -p "$mate/state" "$mate/data" "$mate/config" "$dir/code-root"
+  printf '%s\n' "$parent" > "$mate/.fm-secondmate-home"
+  fm_write_secondmate_meta "$dir/home/state/$parent.meta" "$mate"
+  fm_write_meta "$mate/state/$child.meta" \
+    "window=firstmate:fm-$child" "endpoint_task_id=$child" \
+    "worktree=$dir/worktree" "project=$dir/project" "kind=scout"
+
+  claim_pool_slot "$dir" "$child" "$mate"
+  rc=0
+  FM_TEARDOWN_GUARD_DONE=1 run_case "$dir" "$parent" "$dir/code-root" > "$dir/stdout" 2> "$dir/stderr" || rc=$?
+  expect_code 1 "$rc" 'retirement must refuse an owned blocked checkout'
+  assert_grep 'has a project work block' "$dir/stderr" "child preflight missed the project work block: $(cat "$dir/stderr")"
+  assert_present "$mate/state/$child.meta" 'retirement removed the blocked child record'
+  [ ! -s "$dir/runtime.log" ] || fail 'retirement acted before refusing the blocked child'
+
+  claim_pool_slot "$dir" "$other"
+  FM_TEARDOWN_GUARD_DONE=1 run_case "$dir" "$parent" "$dir/code-root" > "$dir/stdout" 2> "$dir/stderr" ||
+    fail "retirement refused a reassigned blocked checkout: $(cat "$dir/stderr")"
+  assert_reassigned_slot_left_alone "$dir" "$parent" "$other" 'retirement with a stale child record'
+  assert_absent "$mate" 'retirement left the home with the stale record in place'
+  assert_present "$dir/worktree/sentinel" 'retirement reset the reassigned checkout'
+  pass 'fm-teardown: retiring a home skips a blocked checkout reassigned to another task'
 }
 
 # The two states that must never become a false refusal: the task's own claim,
@@ -1465,6 +1501,7 @@ test_cross_home_pool_slot_collision_refuses
 test_sole_slot_record_still_tears_down
 test_reassigned_pool_slot_finishes_own_cleanup_without_touching_the_slot
 test_stale_record_on_claimed_slot_retires_then_claimant_tears_down
+test_retiring_home_leaves_reassigned_blocked_slot_alone
 test_own_and_absent_slot_claims_still_tear_down
 test_recorded_endpoint_that_changed_directory_still_tears_down
 test_project_lock_anchors_at_the_local_root_across_home_layouts

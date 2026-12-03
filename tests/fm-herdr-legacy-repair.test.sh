@@ -44,6 +44,7 @@ case "$1 $2" in
 esac
 SH
 chmod +x "$FAKEBIN/herdr"
+fm_fake_exit0 "$FAKEBIN" gh-axi
 
 # make_case <name>: a fresh home plus a real origin/project/worktree git triad
 # whose worktree sits clean on the landed default branch. Echoes the case dir.
@@ -260,9 +261,11 @@ test_dirty_and_unlanded_work_refuse() {
 }
 
 test_squash_landed_content_repairs() {
-  local dir rc=0
+  local dir base landed rc=0
   dir=$(make_case squash-landed)
   write_legacy_meta "$dir" squash-task
+  base=$(git -C "$dir/worktree" rev-parse origin/main)
+  git -C "$dir/worktree" remote add upstream git@github.com:example/project.git
   ( cd "$dir/worktree" && git checkout -qb fm/squash \
     && echo squash-content > sq.txt && git add sq.txt \
     && git -c user.email=t@t -c user.name=t commit -qm "feat: sq" )
@@ -270,9 +273,20 @@ test_squash_landed_content_repairs() {
     && echo squash-content > sq.txt && git add sq.txt \
     && git -c user.email=t@t -c user.name=t commit -qm "feat: sq (squash)" \
     && git push -q origin main )
+  landed=$(git -C "$dir/project" rev-parse main)
+  [ "$landed" != "$base" ] || fail "the squash fixture did not advance the remote"
+  mkdir "$dir/home/config"
+  printf '%s\n' github.com/example/project > "$dir/home/config/project-work-block"
+  FAKE_PANE_GET='{"error":{"code":"pane_not_found"}}' \
+    assert_refused_unchanged "$dir" squash-task "repository github.com/example/project has a project work block" \
+      "blocked squash-landed repair"
+  assert_equals "$base" "$(git -C "$dir/worktree" rev-parse origin/main)" "blocked repair must preserve the tracking ref"
+  [ ! -s "$dir/herdr.log" ] || fail "blocked repair reached the Herdr endpoint"
+  rm "$dir/home/config/project-work-block"
   FAKE_PANE_GET='{"error":{"code":"pane_not_found"}}' run_repair "$dir" squash-task || rc=$?
   expect_code 0 "$rc" "squash-landed branch content should prove landed via the shared predicates"
-  pass "squash-merged content proves landed through the shared landed-work owner"
+  assert_equals "$landed" "$(git -C "$dir/worktree" rev-parse origin/main)" "unblocked repair must refresh the tracking ref"
+  pass "squash-landed repair preserves a blocked repository and refreshes after handoff ends"
 }
 
 test_missing_and_ambiguous_fields_refuse() {

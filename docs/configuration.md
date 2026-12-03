@@ -9,6 +9,7 @@ Start with the directory layout, then use the setting reference for the behavior
 | --- | --- |
 | Firstmate's code, private files, or project location | [FM_HOME](#fm_home) and [operational home layout](#operational-home-layout-and-state) |
 | Task windows and worker tools | [Runtime backend](#runtime-backend-configbackend--fm_backend) and [harness support](#harness-support) |
+| Blocking work on a repository | [Project work block](#project-work-block-configproject-work-block) |
 | Worker permissions, accounts, or environment | [Claude permission mode](#claude-permission-mode-configclaude-permission-mode), [worker account pin](#worker-account-pin-configclaude-account-configpi-account), [worker tool exclusions](#worker-tool-exclusions-configcrew-exclude-tools), and [worker launch environment](#worker-launch-environment-configlaunch-env-allowlist) |
 | Backlog, preferences, and memory | [Backlog backend](#backlog-backend-taskstoml--configbacklog-backend), [captain preferences](#captain-preferences-datacaptainmd--datacaptain-sharedmd), and [startup memory budget](#startup-memory-budget-configstartup-memory-budget) |
 | Supervision and presentation | [Pi supervision branch](#pi-supervision-branch), [supervision host](#supervision-host-configsupervision-host), and [Calm preference](#calm-preference-configcalm) |
@@ -1217,6 +1218,51 @@ Concrete non-Claude harness tokens never read the flag, resolve these executable
 Raw launch commands remain available only when the opt-in file is absent.
 Maintainer verification and the intentionally skipped live-secret checks are recorded in [`verification/claude-automic-vault.md`](verification/claude-automic-vault.md).
 
+## Project work block (config/project-work-block)
+
+List one case-insensitive repository identity per line in the root home's `config/project-work-block`, such as `github.com/owner/repository` or `gitlab.example/group/subgroup/repository`.
+An identity is the hostname plus the full project path, without credentials, a port, or a `.git` suffix.
+Empty lines and lines starting with `#` are ignored.
+An unreadable file, symlink, or malformed identity refuses the guarded operation.
+
+Firstmate checks both the configured and effective fetch and push identities of the project and worker checkout remotes.
+Guarded forge merges also check the repository identity in the supplied pull request or merge request URL.
+List each identity used across separate clones, including fork and organization aliases where those clones do not share a remote identity.
+A match refuses new and queued starts, relaunches, scout promotions, and guarded merges.
+Startup, full-sweep, and explicit-path fleet sync skip a blocked clone before fetching and continue to any other selected clones.
+Teardown checks the recorded project and worktree before cleanup that requires checkout ownership.
+Secondmate retirement checks project clones in the home it will remove, within the limits below.
+Herdr legacy repair checks the block before testing whether the work has landed.
+Review diffs refuse when they would explicitly fetch from a blocked checkout.
+
+The primary and its local secondmates read the root home's file directly, even when `FM_CONFIG_OVERRIDE` is set.
+Remote secondmates use the copy delivered by [inherited-material transfer](remote-secondmates.md#inherited-material-transfer).
+Before handoff, confirm that each relevant Firstmate code root supports the block.
+Run [`bin/fm-config-push.sh`](../bin/fm-config-push.sh) to publish the file to live remote secondmates.
+Before handoff, drain active workers, validation, and queued forge merges.
+Let any refresh or cleanup that already started finish before handoff.
+Before starting work in Infinitary, confirm that the push reports `pushed: config/project-work-block` or `unchanged: config/project-work-block` for every applicable remote home.
+Manual Git commands and checkouts without a recognizable remote identity fall outside the block.
+To return a repository to Firstmate, remove its identities and publish the updated file to each applicable remote home.
+Publish an empty file when clearing the last identity because deleting the source file leaves previously inherited blocks in place.
+Confirm each applicable remote home received the update before you resume work there.
+
+### Project work block limits
+
+- A local secondmate home without a parent record must establish its binding before it can rely on the block.
+- Firstmate matches custom SSH host aliases literally, so list every remote identity, including SSH host aliases, in the block file.
+- If GitHub redirects old repository identities after a rename, list those identities alongside the current identity in the block file.
+- The block cannot match remotes that use IPv6 addresses or hostnames containing underscores.
+- HTTP(S) remotes with `.` or `..` path segments can evade the block even when Git resolves them to a listed repository.
+- Git operations that recurse into submodules can update a blocked submodule from an unblocked parent repository.
+- When a blocked identity appears only in the allocated checkout, the allocator can write before Firstmate discovers it and cleanup can write after Firstmate refuses the launch.
+- A GitLab merge request targeting an unblocked repository can update or delete a branch in a blocked source fork.
+- Secondmate retirement checks only direct, non-hidden clones under `projects/`, so nested and alternate in-home project layouts fall outside the check.
+- A local mirror can hide a blocked identity if it appears outside the mirror's first effective `origin` fetch URL or beyond one mirror hop.
+- A review diff on a partial clone can fetch missing Git objects even when Firstmate requests no explicit fetch.
+- A local review diff can write Git's text conversion cache when a diff driver enables caching.
+- A leftover retry marker can cause a remote secondmate to reread shared preferences even when the preferences have not changed.
+
 ## Project capacity (config/project-capacity)
 
 The optional local, gitignored `config/project-capacity` tells Firstmate how many workers a project can run at once on this machine, for a project whose machine-local resource - a heavy test suite, a local editor stack, a device - only serves a few workers at a time.
@@ -1534,13 +1580,14 @@ In a read-only session that did not get the fleet lock, the same line is advisor
 
 The locked session-start deferred network stage runs bootstrap's best-effort project clone refresh through `fm-fleet-sync.sh`; [`fm-bootstrap.sh`'s header](../bin/fm-bootstrap.sh) owns the exact clone-refresh overlap, liveness-before-convergence, per-mate concurrency, ordered diagnostic replay, and sequential-fallback contract.
 That startup refresh fetches only the clones named by a backlog item that is In flight or Queued, including held and blocked items, plus clones named by live task metadata, because each private-clone fetch can cost a separate credential approval; [`fm-fleet-sync.sh`'s header](../bin/fm-fleet-sync.sh) owns the selection.
+All refresh modes honor the [project work block](#project-work-block-configproject-work-block).
 A repo-less queued item is refreshed by `fm-spawn.sh` when it is dispatched, which is the normal on-demand refresh for work not yet started.
-A clone left out is refreshed when work on it is dispatched, after a merged PR, or by an explicit `fm-fleet-sync.sh <project>`, and its drift is reported then rather than at startup.
+A clone left out can be refreshed on demand through [the ordinary clone refresh paths](architecture.md#local-clones-stay-fresh) or by an explicit `fm-fleet-sync.sh <project>`.
 The network-check report names how many clones were left out in one `BOOTSTRAP_INFO:` line, never a wake.
 A manual backlog backend, or a backlog that cannot be read, refreshes every clone as before, and an unreadable backlog adds one `BOOTSTRAP_INFO:` line naming why.
 
 - It emits `FLEET_SYNC:` for skipped refreshes that may matter, recovered self-heals, and `STUCK:` alarms.
-- Normal completed runs keep local-only and no-origin skips silent.
+- Normal completed runs keep local-only and no-origin skips silent and report a matching project work block as `BOOTSTRAP_INFO:`.
 - If bootstrap kills a timed-out refresh, it replays any completed `fm-fleet-sync.sh` output before the aggregate timeout skip so no finished result is lost.
 
 **Stale Git lock recovery**
@@ -1562,11 +1609,11 @@ Local routes use direct guarded filesystem operations, while remote routes deleg
 **Push inherited configuration during a session**
 
 For a mid-session inherited local-material edit where tracked-file sync is not needed, run `bin/fm-config-push.sh`.
-It uses the same live secondmate discovery and propagation helper as bootstrap; its [help](../bin/fm-config-push.sh) owns reporting and exit semantics, and [`fm_config_inherit_items`](../bin/fm-config-inherit-lib.sh) declares the inherited items.
+It uses the same live secondmate discovery and propagation helper as bootstrap.
+[`fm-config-inherit-lib.sh`](../bin/fm-config-inherit-lib.sh) declares the inherited items for local and remote routes.
 
 - When an allowlisted config item changes for an already-running local home, it sends the literal-content reread pointer described in [`secondmate-provisioning`](../.agents/skills/secondmate-provisioning/SKILL.md); unchanged allowlisted config sends no pointer unless a previous delivery is pending.
-- A changed remote home instead receives one durably recorded marked re-read instruction after the allowlisted bytes have transferred because primary-local generation paths are not meaningful on another host.
-- The locked bootstrap inheritance pass uses the same placement-specific behavior; see `secondmate-provisioning` for the single contract owner.
+- See [inherited-material transfer](remote-secondmates.md#inherited-material-transfer) for remote re-read instructions.
 - That live discovery starts from `state/*.meta` records with `kind=secondmate`; `data/secondmates.md` only backfills `home=` for older or incomplete meta records.
 - Skipped items, such as a destination checkout that does not yet gitignore the item, are visible warnings but not hard failures.
 

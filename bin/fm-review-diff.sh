@@ -7,11 +7,12 @@
 # A task whose meta records base_branch= (bin/fm-spawn.sh) compares against
 # origin/<base_branch> instead of the default branch.
 # When state/<id>.meta records pr= as a GitHub pull-request URL or a bare
-# number for an open PR, the compare side is ALWAYS a freshly fetched
-# refs/pull/<n>/head by default so review stays current after no-mistakes fix
-# rounds push to the PR. A recorded pr_head= is only a fallback when fetch fails
-# (stale recorded SHAs must never win over a reachable remote PR head). If
+# number for an open PR, prefer a fresh refs/pull/<n>/head from origin so review
+# stays current after no-mistakes fix rounds push to the PR. A recorded pr_head=
+# is only a fallback when no origin fetch is available or that fetch fails. If
 # neither PR head can be resolved, fall back to the local branch with a warning.
+# A diff that would explicitly fetch must pass the project work block check
+# before either fetch. See docs/configuration.md for the handoff contract.
 # A GitLab merge request and a Gerrit change expose no comparable ref and record
 # no pr_head, so a task recording one always takes that warning path;
 # docs/architecture.md owns that fallback. Without pr=, compare the task's
@@ -29,7 +30,6 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 FM_ROOT="${FM_ROOT_OVERRIDE:-$(cd "$SCRIPT_DIR/.." && pwd)}"
 FM_HOME="${FM_HOME:-${FM_ROOT_OVERRIDE:-$FM_ROOT}}"
 STATE="${FM_STATE_OVERRIDE:-$FM_HOME/state}"
-"$FM_ROOT/bin/fm-guard.sh" || true
 
 usage() {
   echo "usage: fm-review-diff.sh <task-id> [--stat]" >&2
@@ -111,7 +111,6 @@ pr_number_from_target() {
 
 fetch_pull_head() {
   local n=$1 resolved
-  git -C "$WT" remote get-url origin >/dev/null 2>&1 || return 1
   # Fetch into a private ref so a later base-branch fetch cannot clobber the
   # compare tip via FETCH_HEAD, and so we never review a stale local object.
   git -C "$WT" fetch --quiet origin \
@@ -122,8 +121,7 @@ fetch_pull_head() {
 }
 
 resolve_pr_head() {
-  local pr_url=$1 recorded_head=$2 n resolved
-  n=$(pr_number_from_target "$pr_url") || true
+  local n=$1 recorded_head=$2 resolved
   if [ -n "$n" ]; then
     if resolved=$(fetch_pull_head "$n"); then
       printf '%s' "$resolved"
@@ -142,22 +140,35 @@ resolve_pr_head() {
 
 PR_URL=$(grep '^pr=' "$META" | tail -1 | cut -d= -f2- || true)
 PR_HEAD_RECORDED=$(grep '^pr_head=' "$META" | tail -1 | cut -d= -f2- || true)
+PR_FETCH_NUMBER=
+if [ -n "$PR_URL" ] && git -C "$WT" remote get-url origin >/dev/null 2>&1; then
+  PR_FETCH_NUMBER=$(pr_number_from_target "$PR_URL") || true
+fi
+BASE=$DEFAULT
+if git -C "$PROJ" remote get-url origin >/dev/null 2>&1; then
+  BASE="origin/$DEFAULT"
+fi
+if [ -n "$PR_FETCH_NUMBER" ] || [ "$BASE" != "$DEFAULT" ]; then
+  # shellcheck source=bin/fm-path-lib.sh
+  . "$SCRIPT_DIR/fm-path-lib.sh"
+  # shellcheck source=bin/fm-project-work-block-lib.sh
+  . "$SCRIPT_DIR/fm-project-work-block-lib.sh"
+  "$FM_ROOT/bin/fm-guard.sh" || true
+  fm_project_work_block_check "$FM_HOME" 'review diff' '' "$PROJ" "$WT" || exit 1
+fi
 COMPARE_REF=$BRANCH
 if [ -n "$PR_URL" ]; then
-  if PR_HEAD=$(resolve_pr_head "$PR_URL" "$PR_HEAD_RECORDED"); then
+  if PR_HEAD=$(resolve_pr_head "$PR_FETCH_NUMBER" "$PR_HEAD_RECORDED"); then
     COMPARE_REF=$PR_HEAD
   else
     echo "warning: PR head unavailable; diff may lag the open PR (using local branch $BRANCH)" >&2
   fi
 fi
 
-if git -C "$PROJ" remote get-url origin >/dev/null 2>&1; then
+if [ "$BASE" != "$DEFAULT" ]; then
   # Update the remote-tracking ref itself; a bare single-branch fetch can leave
   # origin/<default> stale on some Git versions and only refresh FETCH_HEAD.
   git -C "$WT" fetch origin "+refs/heads/$DEFAULT:refs/remotes/origin/$DEFAULT" --quiet
-  BASE="origin/$DEFAULT"
-else
-  BASE="$DEFAULT"
 fi
 
 git -C "$WT" rev-parse --verify --quiet "$BASE^{commit}" >/dev/null || { echo "error: base $BASE does not exist in $WT" >&2; exit 1; }

@@ -366,6 +366,7 @@ for _teardown_source in \
   fm-cursor-lib.sh \
   fm-nm-run-lib.sh \
   fm-wake-lib.sh \
+  fm-project-work-block-lib.sh \
   fm-path-lib.sh \
   fm-lease-lib.sh
 do
@@ -425,6 +426,8 @@ fm_backlog_directory_present "$STATE" "state directory" || {
 }
 # shellcheck source=bin/fm-wake-lib.sh
 . "$SCRIPT_DIR/fm-wake-lib.sh"
+# shellcheck source=bin/fm-project-work-block-lib.sh
+. "$SCRIPT_DIR/fm-project-work-block-lib.sh"
 # Supervision lease guard: post-landing cleanup is overlap territory between
 # the two Pi supervision actors; refuse while the OTHER actor holds this
 # task's live lease (contract: bin/fm-lease-lib.sh; no-op in homes without
@@ -1190,6 +1193,14 @@ if [ "$BACKEND" != orca ] \
 elif [ "$TREEHOUSE_SLOT_LOCK_REQUIRED" = 1 ]; then
   echo "REFUSED: task $ID stopped naming a live Treehouse slot while teardown acquired its locks; nothing was changed" >&2
   exit 1
+fi
+TEARDOWN_WORK_BLOCK_HOME=$FM_HOME
+if [ "$KIND" = secondmate ]; then
+  block_home=${HOME_PATH:-$WT}
+  if [ -n "$block_home" ] &&
+     { [ -e "$block_home/$SUB_HOME_PARENT_MARKER" ] || [ -L "$block_home/$SUB_HOME_PARENT_MARKER" ]; }; then
+    TEARDOWN_WORK_BLOCK_HOME=$block_home
+  fi
 fi
 MODE=$(grep '^mode=' "$META" | cut -d= -f2- || true)
 [ -n "$MODE" ] || MODE=no-mistakes
@@ -2617,6 +2628,8 @@ EOF
     echo "REFUSED: unsafe $label removal target $home contains registered secondmate home $child_home for $child_id" >&2
     return 1
   fi
+  fm_project_work_block_check "$TEARDOWN_WORK_BLOCK_HOME" teardown '' "$abs_home_path" \
+    "$abs_home_path"/projects/* || return 1
   printf '%s\n' "$abs_home_path"
 }
 
@@ -2905,7 +2918,7 @@ preflight_descendant_task_locks() {
 }
 
 preflight_descendant_treehouse_slots() {
-  local i state task_id meta backend target worktree project lock_path held owner_rc
+  local i state task_id meta backend target worktree project lock_path held owner_rc retiring_worktree slot lease_id
   for ((i=0; i < ${#DESCENDANT_TASK_IDS[@]}; i++)); do
     state=${DESCENDANT_TASK_STATES[$i]}
     task_id=${DESCENDANT_TASK_IDS[$i]}
@@ -2947,28 +2960,29 @@ preflight_descendant_treehouse_slots() {
     meta="$state/$task_id.meta"
     backend=$(fm_backend_of_meta "$meta")
     worktree=$(meta_value "$meta" worktree)
-    [ -n "$worktree" ] || worktree=$(meta_value "$meta" treehouse_retiring_worktree)
+    retiring_worktree=$(meta_value "$meta" treehouse_retiring_worktree)
+    slot=${worktree:-$retiring_worktree}
     project=$(meta_value "$meta" project)
-    if [ "$backend" = orca ]; then
-      continue
+    if [ "$backend" != orca ] && fm_treehouse_pool_slot "$project" "$slot"; then
+      fm_backend_validate_task_endpoint "$meta" "$task_id" || return 1
+      teardown_validate_treehouse_lease_record "$meta" "$project" || return 1
+      lease_id=$(meta_value "$meta" treehouse_lease_id)
+      if [ -z "$retiring_worktree" ] || [ -z "$lease_id" ] || [ "$FM_TREEHOUSE_SLOT_LEASE_ID" = "$lease_id" ]; then
+        require_exclusive_worktree_slot_record "$meta" "$task_id" "$state" "$slot" || return 1
+        owner_rc=0
+        require_owned_worktree_slot_record "$task_id" "$slot" || owner_rc=$?
+        case "$owner_rc" in
+          0) ;;
+          "$TEARDOWN_SLOT_REASSIGNED_RC")
+            if [ -n "$worktree" ] && [ "${DESCENDANT_TASK_KINDS[$i]}" != secondmate ]; then
+              continue
+            fi
+            ;;
+          *) return 1 ;;
+        esac
+      fi
     fi
-    if ! fm_treehouse_pool_slot "$project" "$worktree"; then
-      continue
-    fi
-    fm_backend_validate_task_endpoint "$meta" "$task_id" || return 1
-    teardown_validate_treehouse_lease_record "$meta" "$project" || return 1
-    if [ -n "$(meta_value "$meta" treehouse_retiring_worktree)" ] &&
-      [ -n "$(meta_value "$meta" treehouse_lease_id)" ] &&
-      [ "$FM_TREEHOUSE_SLOT_LEASE_ID" != "$(meta_value "$meta" treehouse_lease_id)" ]; then
-      continue
-    fi
-    require_exclusive_worktree_slot_record "$meta" "$task_id" "$state" "$worktree" || return 1
-    owner_rc=0
-    require_owned_worktree_slot_record "$task_id" "$worktree" || owner_rc=$?
-    case "$owner_rc" in
-      0|"$TEARDOWN_SLOT_REASSIGNED_RC") ;;
-      *) return 1 ;;
-    esac
+    fm_project_work_block_check "$TEARDOWN_WORK_BLOCK_HOME" teardown '' "$project" "$worktree" "$retiring_worktree" || return 1
   done
 }
 
@@ -2983,6 +2997,7 @@ validate_firstmate_home_children_removal() {
     fm_backend_validate_task_endpoint "$child_meta" "$child_id" || return 1
     validate_pr_poll_cleanup "$sub_state" "$child_id" || return 1
     child_wt=$(meta_value "$child_meta" worktree)
+    child_proj=$(meta_value "$child_meta" project)
     child_kind=$(meta_value "$child_meta" kind)
     [ -n "$child_kind" ] || child_kind=ship
     child_backend=$(fm_backend_of_meta "$child_meta")
@@ -2994,12 +3009,10 @@ validate_firstmate_home_children_removal() {
     elif [ "$child_backend" = orca ]; then
       child_orca_worktree_id=$(require_orca_worktree_id "$child_meta") || return 1
       if [ -n "$child_wt" ] && [ -e "$child_wt" ]; then
-        child_proj=$(meta_value "$child_meta" project)
         validate_child_worktree_for_removal "$child_wt" "$child_proj" >/dev/null || return 1
         require_orca_worktree_path_match "$child_orca_worktree_id" "$child_wt" || return 1
       fi
     elif [ -n "$child_wt" ] && [ -e "$child_wt" ]; then
-      child_proj=$(meta_value "$child_meta" project)
       validate_child_worktree_for_removal "$child_wt" "$child_proj" >/dev/null || return 1
     fi
   done
@@ -3326,6 +3339,16 @@ remove_secondmate_registry_entry() {
 
 require_exclusive_task_worktree_slot || exit 1
 require_owned_task_worktree_slot || exit 1
+# Report an unresolved public follow-up parent before the block check attempts
+# to resolve the same durable binding.
+if [ "$FORCE" != "--force" ] && [ "$PUBLIC_FOLLOWUP_PARENT_UNRESOLVED" = 1 ]; then
+  echo "REFUSED: cannot resolve the primary home for marked secondmate $SECOND_MATE_ID; refusing cleanup without its durable parent binding." >&2
+  exit 1
+fi
+if [ "$BACKEND" = orca ] || teardown_owns_worktree; then
+  fm_project_work_block_check "$TEARDOWN_WORK_BLOCK_HOME" teardown '' "$PROJ" "$WT" "$HOME_PATH" \
+    "$(fm_meta_get "$META" treehouse_retiring_worktree)" || exit 1
+fi
 
 validate_pr_poll_cleanup "$STATE" "$ID" || exit 1
 
@@ -3394,12 +3417,7 @@ fi
 # A public commitment is not kept until its final reply lands in the ORIGINAL
 # thread, and this cleanup removes the task records that make the promise
 # reconcilable. Refuse while this home still owes a public reply for exactly this
-# work. Both gates live in bin/fm-public-followup-lib.sh, so a home that never
-# opted into the myfirstmate relay runs one [ -f ] test and nothing else here.
-if [ "$FORCE" != "--force" ] && [ "$PUBLIC_FOLLOWUP_PARENT_UNRESOLVED" = 1 ]; then
-  echo "REFUSED: cannot resolve the primary home for marked secondmate $SECOND_MATE_ID; refusing cleanup without its durable parent binding." >&2
-  exit 1
-fi
+# work. The relay and registration checks live in bin/fm-public-followup-lib.sh.
 if [ "$FORCE" != "--force" ] \
   && [ -n "$PUBLIC_FOLLOWUP_STATE" ] \
   && [ "$PUBLIC_FOLLOWUP_RELAY_ACTIVE" = 1 ] \
@@ -3858,7 +3876,7 @@ else
 fi
 fm_lock_release "$META_LOCK"
 META_LOCK_HELD=0
-if [ "$KIND" != scout ] && [ "$KIND" != secondmate ] && [ "$MODE" != local-only ]; then
+if [ "$KIND" != scout ] && [ "$KIND" != secondmate ] && [ "$MODE" != local-only ] && teardown_owns_worktree; then
   "$FM_ROOT/bin/fm-fleet-sync.sh" "$PROJ" || true
 fi
 # A secondmate retirement may remove the home containing an overridden control

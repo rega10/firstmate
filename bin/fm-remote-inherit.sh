@@ -61,7 +61,10 @@ EXPECTED_HASH=$4
 GENERATION=$5
 case "$COMMAND" in
   put) allowed "$REL" || die "path is not remote inherited material: $REL" ;;
-  absent) allowed "$REL" || absent_only "$REL" || die "path is not remote inherited material: $REL" ;;
+  absent)
+    [ "$REL" != config/project-work-block ] || die "clearing the project work block requires an empty put"
+    allowed "$REL" || absent_only "$REL" || die "path is not remote inherited material: $REL"
+    ;;
   *) usage ;;
 esac
 case "$EXPECTED_BYTES" in ''|*[!0-9]*) die "expected bytes must be a nonnegative integer" ;; esac

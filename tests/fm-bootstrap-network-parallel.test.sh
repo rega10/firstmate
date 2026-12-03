@@ -61,6 +61,7 @@ parts = [p.decode() for p in raw.split(b"\0") if p]
 print(parts[0] if parts else "")
 print(parts[1] if len(parts) > 1 else "")
 print(parts[2] if len(parts) > 2 else "")
+print(parts[3] if len(parts) > 3 else "")
 ' "$argv_b64")
 command_name=$(printf '%s\n' "$cmd" | sed -n '1p')
 subcommand=$(printf '%s\n' "$cmd" | sed -n '2p')
@@ -78,7 +79,7 @@ if [ "$slow" -eq 1 ]; then
   # between equal sleeps. If the fetch worker was launched concurrently, give
   # it a bounded opportunity to publish its START record.
   waited=0
-  while ! grep -q '^START fleet-fetch ' "$log" && [ "$waited" -lt 500 ]; do
+  while [ "$sleep_s" != 0 ] && ! grep -q '^START fleet-fetch ' "$log" && [ "$waited" -lt 500 ]; do
     sleep 0.01
     waited=$((waited + 1))
   done
@@ -106,6 +107,16 @@ case "$command_name" in
         printf 'backend=herdr\n'
         exit 0
         ;;
+      send)
+        if [ -n "${FM_FAKE_REREAD_LOG:-}" ]; then
+          printf '%s\n' "$cmd" | sed -n '4p' >> "$FM_FAKE_REREAD_LOG"
+        fi
+        if [ "${FM_FAKE_REREAD_FAIL:-0}" = 1 ]; then
+          printf 'synthetic reread delivery failure\n' >&2
+          exit 1
+        fi
+        exit 0
+        ;;
       sync)
         case "$host" in
           "${FM_FAKE_SSH_FAIL_HOST:-host-alpha}")
@@ -124,6 +135,34 @@ case "$command_name" in
     exit 0
     ;;
   fm-remote-inherit.sh)
+    if [ -n "${FM_FAKE_REMOTE_PREFS:-}" ]; then
+      case "$subcommand:$item_rel" in
+        put:data/captain-shared.md)
+          cat > "$FM_FAKE_REMOTE_PREFS.incoming"
+          if cmp -s "$FM_FAKE_REMOTE_PREFS.incoming" "$FM_FAKE_REMOTE_PREFS"; then
+            rm -f "$FM_FAKE_REMOTE_PREFS.incoming"
+            printf 'unchanged: %s\n' "$item_rel"
+          else
+            mv "$FM_FAKE_REMOTE_PREFS.incoming" "$FM_FAKE_REMOTE_PREFS"
+            printf 'pushed: %s\n' "$item_rel"
+          fi
+          exit 0
+          ;;
+        absent:data/captain-shared.md)
+          if [ -f "$FM_FAKE_REMOTE_PREFS" ]; then
+            rm "$FM_FAKE_REMOTE_PREFS"
+            printf 'removed: %s\n' "$item_rel"
+          else
+            printf 'unchanged: %s\n' "$item_rel"
+          fi
+          exit 0
+          ;;
+        put:config/project-work-block)
+          printf 'error: path is not remote inherited material: %s\n' "$item_rel" >&2
+          exit 1
+          ;;
+      esac
+    fi
     case "$subcommand" in
       put) printf 'unchanged: %s\n' "$item_rel" ;;
     esac
@@ -329,7 +368,7 @@ EOF
 }
 
 test_remote_inheritance_failure_names_its_own_error_not_an_unchanged_item() {
-  local dir home primary fakebin log out sm_root sm_home line
+  local dir home primary fakebin log out sm_root sm_home line scenario command dirty_host send_fail rc
   dir="$TMP_ROOT/inherit-failure"
   home="$dir/home"
   primary="$dir/primary"
@@ -399,6 +438,69 @@ EOF
   fi
 
   pass "a remote inheritance failure reports its own error line, not an earlier unchanged item"
+
+  rm -f "$home/state/.secondmate-nudge-pending/sm.pending"
+  printf '%s\n' github.com/example/handoff > "$home/config/project-work-block"
+  cat > "$home/data/captain-shared.md" <<'EOF'
+# Shared captain preferences
+This file is main-authoritative and maintained by the main firstmate.
+It is read-only in secondmate homes and must not be edited there.
+Send changes through a marked status document pointer.
+EOF
+  for scenario in config-push startup dirty-startup failed-send retry removed unchanged; do
+    command=fm-bootstrap.sh
+    dirty_host=host-charlie
+    send_fail=0
+    case "$scenario" in
+      config-push) command=fm-config-push.sh ;;
+      dirty-startup|failed-send|retry|removed|unchanged) dirty_host=host-sm ;;
+    esac
+    case "$scenario" in
+      removed) rm "$home/data/captain-shared.md" ;;
+      retry|unchanged) ;;
+      *) printf 'Preference for %s\n' "$scenario" >> "$home/data/captain-shared.md" ;;
+    esac
+    [ "$scenario" != failed-send ] || send_fail=1
+    : > "$dir/reread.log"
+    rc=0
+    out=$(PATH="$fakebin:$BASE_PATH" FM_HOME="$home" FM_ROOT_OVERRIDE="$primary" \
+      FM_BOOTSTRAP_NETWORK=only FM_SSH_BIN="$fakebin/fake-ssh" FM_FAKE_SSH_LOG="$log" \
+      FM_FAKE_SSH_SLEEP=0 FM_FAKE_GIT_FETCH_SLEEP=0 FM_INHERITABLE_CONFIG='crew-dispatch.json crew-harness' \
+      FM_FAKE_SSH_DIRTY_HOST="$dirty_host" \
+      FM_FAKE_REMOTE_PREFS="$sm_home/captain-shared.md" FM_FAKE_REREAD_LOG="$dir/reread.log" \
+      FM_FAKE_REREAD_FAIL="$send_fail" \
+      FM_PROCEVENT_CLAIM_ROOT="$dir/claims" FM_FAKE_TREEHOUSE_LEASE_HELP=1 \
+      "$ROOT/bin/$command" 2>&1) || rc=$?
+    if [ "$scenario" = config-push ]; then
+      expect_code 1 "$rc" "config push must report the block failure: $out"
+    else
+      expect_code 0 "$rc" "startup must preserve its per-home failure reporting: $out"
+    fi
+    if [ "$dirty_host" = host-sm ]; then
+      assert_contains "$out" 'remote tracked-file sync failed on host-sm: remote secondmate checkout is dirty' \
+        'startup must report the tracked-file refusal even after the reread'
+    fi
+    assert_contains "$out" 'remote handoff unconfirmed' "$scenario did not report the refused handoff"
+    case "$scenario" in
+      removed|unchanged) assert_absent "$sm_home/captain-shared.md" 'startup did not remove the shared preferences' ;;
+      *) cmp -s "$home/data/captain-shared.md" "$sm_home/captain-shared.md" ||
+           fail "$scenario did not transfer the changed preferences" ;;
+    esac
+    if [ "$scenario" = unchanged ]; then
+      [ ! -s "$dir/reread.log" ] || fail 'startup sent a duplicate reread without a preference change'
+      assert_absent "$home/state/.secondmate-nudge-pending/sm.pending" 'startup queued a duplicate reread'
+      continue
+    fi
+    assert_grep 'Re-read AGENTS.md and the inherited config files' "$dir/reread.log" \
+      "$scenario did not tell the remote secondmate to reread: $out"
+    if [ "$scenario" = failed-send ]; then
+      assert_contains "$out" 'NUDGE_SECONDMATES: secondmate sm: send failed:' 'startup did not report the failed reread'
+      assert_present "$home/state/.secondmate-nudge-pending/sm.pending" 'startup did not retain the failed reread'
+    else
+      assert_absent "$home/state/.secondmate-nudge-pending/sm.pending" "$scenario kept the delivered reread pending"
+    fi
+  done
+  pass 'config push and startup deliver the reread even when the block transfer fails'
 }
 
 test_remote_probe_scheduling_keeps_per_mate_lines parallel

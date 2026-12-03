@@ -21,6 +21,8 @@ DATA="${FM_DATA_OVERRIDE:-$FM_HOME/data}"
 . "$SCRIPT_DIR/fm-secondmate-registry-lib.sh"
 # shellcheck source=bin/fm-config-inherit-lib.sh
 . "$SCRIPT_DIR/fm-config-inherit-lib.sh"
+# shellcheck source=bin/fm-project-work-block-lib.sh
+. "$SCRIPT_DIR/fm-project-work-block-lib.sh"
 
 die() { printf 'error: %s\n' "$1" >&2; exit 1; }
 sha256_file() {
@@ -51,6 +53,38 @@ done <<EOF
 $(fm_config_remote_absent_items)
 EOF
 
+push_inherited_item() {
+  local rel=$1 source source_present missing reason snapshot bytes hash
+  case "$rel" in
+    config/project-work-block)
+      source=$(fm_project_work_block_file "$FM_HOME") || die "cannot resolve the root home for the project work block"
+      ;;
+    config/*) source="$CONFIG/${rel#config/}" ;;
+    data/*) source="$DATA/${rel#data/}" ;;
+  esac
+  source_present=$(fm_path_presence "$source") || return 1
+  if [ "$source_present" = 0 ]; then
+    [ "$rel" != config/project-work-block ] || return 0
+    "$SCRIPT_DIR/fm-on.sh" "$ID" fm-remote-inherit.sh absent "$rel" 0 "$EMPTY_HASH" "$GENERATION" < /dev/null
+    return $?
+  fi
+  [ -f "$source" ] && [ ! -L "$source" ] || die "inherited source is unsafe: $source"
+  [ "$(file_link_count "$source")" = 1 ] || die "inherited source is hardlinked: $source"
+  if [ "$rel" = data/captain-shared.md ]; then
+    if ! missing=$(shared_captain_header_valid "$source"); then
+      reason="shared captain preferences have no valid primary-authoritative header"
+      [ -z "$missing" ] || reason="$reason: missing \"$missing\""
+      die "$reason"
+    fi
+  fi
+  snapshot="$TMP/$(printf '%s' "$rel" | tr '/' '_')"
+  cp -p -- "$source" "$snapshot" || die "cannot snapshot inherited source: $source"
+  [ -f "$snapshot" ] && [ ! -L "$snapshot" ] || die "inherited source snapshot is unsafe: $source"
+  bytes=$(LC_ALL=C wc -c < "$snapshot" | tr -d ' ') || die "cannot measure inherited source: $source"
+  hash=$(sha256_file "$snapshot") || die "cannot hash inherited source: $source"
+  "$SCRIPT_DIR/fm-on.sh" --stdin "$ID" fm-remote-inherit.sh put "$rel" "$bytes" "$hash" "$GENERATION" < "$snapshot"
+}
+
 ITEMS=$(fm_config_remote_inherit_items)
 while IFS= read -r rel; do
   [ -n "$rel" ] || continue
@@ -64,30 +98,15 @@ while IFS= read -r rel; do
         ;;
     esac
   fi
-  case "$rel" in
-    config/*) source="$CONFIG/${rel#config/}" ;;
-    data/*) source="$DATA/${rel#data/}" ;;
-  esac
-  source_present=$(fm_config_source_present "$source") || exit 1
-  if [ "$source_present" = 1 ]; then
-    [ -f "$source" ] && [ ! -L "$source" ] || die "inherited source is unsafe: $source"
-    [ "$(file_link_count "$source")" = 1 ] || die "inherited source is hardlinked: $source"
-    if [ "$rel" = data/captain-shared.md ]; then
-      if ! missing=$(shared_captain_header_valid "$source"); then
-        reason="shared captain preferences have no valid primary-authoritative header"
-        [ -z "$missing" ] || reason="$reason: missing \"$missing\""
-        die "$reason"
-      fi
-    fi
-    snapshot="$TMP/$(printf '%s' "$rel" | tr '/' '_')"
-    cp -p -- "$source" "$snapshot" || die "cannot snapshot inherited source: $source"
-    [ -f "$snapshot" ] && [ ! -L "$snapshot" ] || die "inherited source snapshot is unsafe: $source"
-    bytes=$(LC_ALL=C wc -c < "$snapshot" | tr -d ' ')
-    hash=$(sha256_file "$snapshot") || die "cannot hash inherited source: $source"
-    "$SCRIPT_DIR/fm-on.sh" --stdin "$ID" fm-remote-inherit.sh put "$rel" "$bytes" "$hash" "$GENERATION" < "$snapshot"
+  if [ "$rel" != config/project-work-block ]; then
+    push_inherited_item "$rel"
+  elif block_out=$(push_inherited_item "$rel" 2>&1); then
+    [ -z "$block_out" ] || printf '%s\n' "$block_out"
   else
-    # This loop's heredoc is its control stream, not remote command input.
-    "$SCRIPT_DIR/fm-on.sh" "$ID" fm-remote-inherit.sh absent "$rel" 0 "$EMPTY_HASH" "$GENERATION" < /dev/null
+    rc=$?
+    printf 'error: remote handoff unconfirmed for %s: could not publish %s\n' "$ID" "$rel" >&2
+    [ -z "$block_out" ] || printf '%s\n' "$block_out" >&2
+    exit "$rc"
   fi
 done <<EOF
 $ITEMS

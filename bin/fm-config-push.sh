@@ -9,11 +9,11 @@
 # home= from data/secondmates.md for older meta records, and reuses the same
 # propagation machinery as bootstrap, but deliberately does not
 # fast-forward tracked files.
-# After a successful per-home propagation that changes any allowlisted config/*
-# item, local routes receive the generation-specific literal-content pointer from
-# fm-config-inherit-lib.sh. Remote routes receive one durable marked reread nudge
-# through their SSH route. Unchanged config and data/captain-shared.md-only
-# updates send no reread unless a previous send failure is pending for that home.
+# Changed local config/* items trigger the generation-specific literal-content
+# pointer from fm-config-inherit-lib.sh. A local data/captain-shared.md-only
+# update does not trigger that pointer. Remote routes also consider changes to
+# shared captain preferences. See docs/remote-secondmates.md for remote rereads
+# after a partial transfer. Pending rereads can retry without another change.
 # Warnings-only skips exit 0; real propagation or reread-send errors exit non-zero.
 set -u
 
@@ -146,9 +146,14 @@ while IFS='|' read -r id home _window meta; do
       fm_lock_release "$remote_lock" || true
       continue
     fi
-    if remote_out=$(FM_CONFIG_INHERIT_LIVE=1 \
+    remote_nudge_allowed=1
+    if ! remote_out=$(FM_CONFIG_INHERIT_LIVE=1 \
       "$SCRIPT_DIR/fm-remote-inherit-push.sh" "$id" "$remote_generation" 2>&1); then
-      printf '%s\n' "$remote_out" | sed 's/^/  /'
+      errors=1
+      remote_inherit_block_unconfirmed "$id" "$remote_out" || remote_nudge_allowed=0
+    fi
+    [ -z "$remote_out" ] || printf '%s\n' "$remote_out" | sed 's/^/  /'
+    if [ "$remote_nudge_allowed" -eq 1 ]; then
       remote_nudge=0
       if printf '%s\n' "$remote_out" | grep -Eq '^(pushed|removed):'; then remote_nudge=1; fi
       [ "$remote_pending" -eq 0 ] || remote_nudge=1
@@ -164,9 +169,6 @@ while IFS='|' read -r id home _window meta; do
       else
         rm -f -- "$remote_marker"
       fi
-    else
-      [ -z "$remote_out" ] || printf '%s\n' "$remote_out" | sed 's/^/  /'
-      errors=1
     fi
     fm_lock_release "$remote_lock" || true
     continue
