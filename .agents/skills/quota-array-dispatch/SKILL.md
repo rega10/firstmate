@@ -124,6 +124,7 @@ Resolve a quota-ranked choice at each task's own intake, right before that task'
 
 ### Known limits
 
+The quota check and per-provider live-worker count run only during manual profile-array selection and typed resolution, leaving manual single-profile and static routes unchanged.
 Only this home's workers count, even when other homes share the same provider's quota.
 For a multi-provider worker, only a recorded `account_provider` that exactly matches a resolver provider name affects ranking, so routes such as Pi's `openai-codex` or an OpenCode `--model` pin add no load to a resolver provider.
 Only workers with proven liveness count, and the helper lists workers whose backends report `unverified` (every backend except tmux and Herdr) as not counted.
