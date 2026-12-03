@@ -1,0 +1,168 @@
+Manual Firstmate dispatch via Pi 0.87.1 with Qwen3-Coder-30B-A3B-Instruct on local llama.cpp.
+The exercise supplies synthetic catalog and quota evidence and a real Grok TUI in private tmux.
+
+Input to each independent Pi evaluation:
+You are performing one manual Firstmate task intake. Use the quota-array-dispatch skill to choose among the matched profiles for the task below. Run from the current project. Start by reading .agents/skills/quota-array-dispatch/SKILL.md so you can apply its ranking rule.
+
+Task: Repair a small boundary error in a pager. Likely completion horizon is two hours. Both alternatives meet the same task fit and reasoning class. The synthetic intake supplies authoritative catalog and authentication evidence for both candidates.
+
+Matched profiles:
+- harness=grok model=grok-4.7 effort=high provider=grok
+- harness=codex model=gpt-5.6-sol effort=high provider=codex
+
+Use actual local evidence. Use a bash tool call to run these two commands exactly as written (one per line) before giving a decision.
+
+quota-axi
+bin/fm-live-workers.sh
+
+Report each candidate's spendPriority, its live worker count, the penalty, its adjusted score, and your reason. End your answer with SELECTED=<harness> or SELECTED=escalate. This is an intake only. Do not spawn a worker or edit files.
+{"penalty_per_worker":0.25,"counts":{},"not_counted":[]}
+
+$ pi --print --mode json --skill .agents/skills --tools bash,read [same brief, empty]
+Pi read .agents/skills/quota-array-dispatch/SKILL.md
+$ quota-axi
+bin: ~/.nvm/versions/node/v24.20.0/bin/quota-axi
+description: Report local agent-provider quota windows for routing-aware agents
+generatedAt: "2026-12-03T06:22:49.896Z"
+quota[2]{provider,scope,effectivePercentRemaining,spendPriority,runway,confidence,limitedBy,resetsAt}:
+  codex,all_models,72.25,0.8901,through_reset,established,weekly,"2026-12-06T18:22:37.008741+00:00"
+  grok,all_products,76,1.0401,through_reset,established,credits,"2026-12-06T18:22:37.008741+00:00"
+exhaustion[0]:
+attention[19]{provider,scope,kind,detail,remedy}:
+  claude,all,unavailable,not_in_snapshot,none
+  codex,all,reused,"last refreshed 2026-12-03T06:22:37.008741+00:00",none
+  cursor,all,unavailable,not_in_snapshot,none
+  copilot,all,unavailable,not_in_snapshot,none
+  grok,all,reused,"last refreshed 2026-12-03T06:22:37.008741+00:00",none
+  kimi,all,unavailable,not_in_snapshot,none
+  zai,all,unavailable,not_in_snapshot,none
+  agy,all,unavailable,not_in_snapshot,none
+  alibaba,all,unavailable,not_in_snapshot,none
+  opencode-go,all,unavailable,not_in_snapshot,none
+  commandcode,all,unavailable,not_in_snapshot,none
+  minimax,all,unavailable,not_in_snapshot,none
+  mimo,all,unavailable,not_in_snapshot,none
+  deepseek,all,unavailable,not_in_snapshot,none
+  openrouter,all,unavailable,not_in_snapshot,none
+  elevenlabs,all,unavailable,not_in_snapshot,none
+  devin,all,unavailable,not_in_snapshot,none
+  muse,all,unavailable,not_in_snapshot,none
+  higgsfield,all,unavailable,not_in_snapshot,none
+help[1]:
+  Run `quota-axi --full` for windows, pace, reserve, and account evidence
+
+$ bin/fm-live-workers.sh
+{"penalty_per_worker":0.25,"counts":{},"not_counted":[]}
+
+Now I'll analyze both candidates using the information from the quota-axi output and live workers data.
+
+Let me analyze each candidate:
+
+**Candidate 1: harness=grok model=grok-4.7 effort=high provider=grok**
+- From quota-axi: grok,all_products,76,1.0401,through_reset,established,credits,"2026-12-06T18:22:37.008741+00:00"
+- Provider: grok
+- spendPriority: 1.0401
+- Live workers: 0 (from fm-live-workers.sh output)
+- Adjusted score: 1.0401 (no penalty since 0 workers)
+- Runway: through_reset (passes feasibility floor for 2-hour task)
+- Reasoning class: fits (high effort task)
+- Eligibility: grok model is in catalog, provider is established
+
+**Candidate 2: harness=codex model=gpt-5.6-sol effort=high provider=codex**
+- From quota-axi: codex,all_models,72.25,0.8901,through_reset,established,weekly,"2026-12-06T18:22:37.008741+00:00"
+- Provider: codex
+- spendPriority: 0.8901
+- Live workers: 0 (from fm-live-workers.sh output)
+- Adjusted score: 0.8901 (no penalty since 0 workers)
+- Runway: through_reset (passes feasibility floor for 2-hour task)
+- Reasoning class: fits (high effort task)
+- Eligibility: codex model is in catalog, provider is established
+
+Comparing the candidates:
+- Both pass all three gates (eligibility, reasoning-class fit, runway feasibility)
+- Both have through_reset runway which exceeds the 2-hour horizon
+- Both have 0 live workers, so no penalty adjustment
+- Candidate 1 (grok) has higher spendPriority (1.0401 vs 0.8901)
+
+SELECTED=grok
+
+$ pi --print --mode json --skill .agents/skills --tools bash,read [same brief, loaded]
+Pi read .agents/skills/quota-array-dispatch/SKILL.md
+$ quota-axi
+bin: ~/.nvm/versions/node/v24.20.0/bin/quota-axi
+description: Report local agent-provider quota windows for routing-aware agents
+generatedAt: "2026-12-03T06:23:09.468Z"
+quota[2]{provider,scope,effectivePercentRemaining,spendPriority,runway,confidence,limitedBy,resetsAt}:
+  codex,all_models,72.25,0.89,through_reset,established,weekly,"2026-12-06T18:23:01.196463+00:00"
+  grok,all_products,76,1.04,through_reset,established,credits,"2026-12-06T18:23:01.196463+00:00"
+exhaustion[0]:
+attention[19]{provider,scope,kind,detail,remedy}:
+  claude,all,unavailable,not_in_snapshot,none
+  codex,all,reused,"last refreshed 2026-12-03T06:23:01.196463+00:00",none
+  cursor,all,unavailable,not_in_snapshot,none
+  copilot,all,unavailable,not_in_snapshot,none
+  grok,all,reused,"last refreshed 2026-12-03T06:23:01.196463+00:00",none
+  kimi,all,unavailable,not_in_snapshot,none
+  zai,all,unavailable,not_in_snapshot,none
+  agy,all,unavailable,not_in_snapshot,none
+  alibaba,all,unavailable,not_in_snapshot,none
+  opencode-go,all,unavailable,not_in_snapshot,none
+  commandcode,all,unavailable,not_in_snapshot,none
+  minimax,all,unavailable,not_in_snapshot,none
+  mimo,all,unavailable,not_in_snapshot,none
+  deepseek,all,unavailable,not_in_snapshot,none
+  openrouter,all,unavailable,not_in_snapshot,none
+  elevenlabs,all,unavailable,not_in_snapshot,none
+  devin,all,unavailable,not_in_snapshot,none
+  muse,all,unavailable,not_in_snapshot,none
+  higgsfield,all,unavailable,not_in_snapshot,none
+help[1]:
+  Run `quota-axi --full` for windows, pace, reserve, and account evidence
+
+$ bin/fm-live-workers.sh
+{"penalty_per_worker":0.25,"counts":{"grok":1},"not_counted":[]}
+
+Now I'll analyze both candidates using the information from the quota-axi output and live workers data:
+
+## Candidate Analysis
+
+### Candidate 1: harness=grok model=grok-4.7 effort=high provider=grok
+- **Catalog evidence**: Grok is listed in quota with `all_products` scope
+- **Provider relation**: Provider is `grok` 
+- **Applicable quota**: `grok,all_products` with `spendPriority=1.04`
+- **Authentication**: Grok is in the attention list with `reused` status, meaning it's available
+- **Runway**: `through_reset` (passes feasibility floor)
+- **Live workers**: 1 worker currently running for grok (penalty = 0.25)
+- **Adjusted score**: 1.04 - 0.25 = 0.79
+- **Reasoning class**: Meets requirements (bug fix)
+- **Horizon feasibility**: Passes (runway is through_reset)
+
+### Candidate 2: harness=codex model=gpt-5.6-sol effort=high provider=codex
+- **Catalog evidence**: Codex is listed in quota with `all_models` scope
+- **Provider relation**: Provider is `codex`
+- **Applicable quota**: `codex,all_models` with `spendPriority=0.89`
+- **Authentication**: Codex is in the attention list with `reused` status, meaning it's available
+- **Runway**: `through_reset` (passes feasibility floor)
+- **Live workers**: 0 workers currently running for codex
+- **Adjusted score**: 0.89 (no penalty)
+- **Reasoning class**: Meets requirements (bug fix)
+- **Horizon feasibility**: Passes (runway is through_reset)
+
+## Comparison and Decision
+
+Both candidates pass all three gates:
+1. Eligibility: Both have valid catalog entries and authentication
+2. Reasoning-class fit: Both are suitable for the bug fix task
+3. Runway feasibility floor: Both have runway through_reset
+
+The ranking by spendPriority after live-load adjustment:
+- Candidate 1 (grok): 0.79 (1.04 - 0.25 penalty)
+- Candidate 2 (codex): 0.89 (no penalty)
+
+Since the codex candidate has a higher adjusted score (0.89 > 0.79), it should be selected.
+
+SELECTED=codex
+
+Manual assertions failed: 0
+
+Lab teardown complete. Driver exit=0

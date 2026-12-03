@@ -1,0 +1,171 @@
+Firstmate typed resolver and provider-count CLI, synthetic quota windows, private tmux 3.8
+quota-axi 0.1.60. The rule classifier uses a local HTTPS emulator.
+
+## Fresh intakes observe new and stopped Grok processes
+
+$ fm-dispatch-resolve.sh brief.md --project pager-lab [empty]
+dispatch-resolve:
+  status: clear
+  model: local-classifier   latency_ms: 14   tokens: -/-
+  rule: rule_1 (A routine repair with a stated cause.)   confidence: 0.97
+  probabilities: rule_1=0.97 default=0.03
+  note: rule matched
+  live_workers: none counted  penalty=0.25 per worker
+  candidate: grok:grok-4.7  provider=grok  scope=all_products  remaining=76%  spendPriority=1.04  runway=through_reset  -> eligible
+  candidate: codex:gpt-5.6-sol  provider=codex  scope=all_models  remaining=72.25%  spendPriority=0.89  runway=through_reset  -> eligible
+  profile: --harness 'grok' --model 'grok-4.7' --effort 'high'
+
+$ tmux -L fm-lab list-panes -a and ps -t for each lab pane [window, grid, foreground executable]
+zsh 120x40
+  -zsh
+fm-grok-one 120x40
+  zsh
+  grok
+
+$ fm-dispatch-resolve.sh brief.md --project pager-lab [baseline-with-worker]
+dispatch-resolve:
+  status: clear
+  model: local-classifier   latency_ms: 13   tokens: -/-
+  rule: rule_1 (A routine repair with a stated cause.)   confidence: 0.97
+  probabilities: rule_1=0.97 default=0.03
+  note: rule matched
+  candidate: grok:grok-4.7  provider=grok  scope=all_products  remaining=76%  spendPriority=1.04  runway=through_reset  -> eligible
+  candidate: codex:gpt-5.6-sol  provider=codex  scope=all_models  remaining=72.25%  spendPriority=0.89  runway=through_reset  -> eligible
+  profile: --harness 'grok' --model 'grok-4.7' --effort 'high'
+
+$ fm-dispatch-resolve.sh brief.md --project pager-lab [one-worker]
+dispatch-resolve:
+  status: clear
+  model: local-classifier   latency_ms: 26   tokens: -/-
+  rule: rule_1 (A routine repair with a stated cause.)   confidence: 0.97
+  probabilities: rule_1=0.97 default=0.03
+  note: rule matched
+  live_workers: grok=1  penalty=0.25 per worker
+  candidate: grok:grok-4.7  provider=grok  scope=all_products  remaining=76%  spendPriority=1.04  live=1  ranked=0.79  runway=through_reset  -> eligible
+  candidate: codex:gpt-5.6-sol  provider=codex  scope=all_models  remaining=72.25%  spendPriority=0.89  runway=through_reset  -> eligible
+  profile: --harness 'codex' --model 'gpt-5.6-sol' --effort 'high'
+
+$ fm-dispatch-resolve.sh brief.md --project pager-lab [two-workers]
+dispatch-resolve:
+  status: clear
+  model: local-classifier   latency_ms: 29   tokens: -/-
+  rule: rule_1 (A routine repair with a stated cause.)   confidence: 0.97
+  probabilities: rule_1=0.97 default=0.03
+  note: rule matched
+  live_workers: grok=2  penalty=0.25 per worker
+  candidate: grok:grok-4.7  provider=grok  scope=all_products  remaining=76%  spendPriority=1.04  live=2  ranked=0.54  runway=through_reset  -> eligible
+  candidate: codex:gpt-5.6-sol  provider=codex  scope=all_models  remaining=72.25%  spendPriority=0.89  runway=through_reset  -> eligible
+  profile: --harness 'codex' --model 'gpt-5.6-sol' --effort 'high'
+
+## Quota guard precedes live load
+
+$ fm-dispatch-resolve.sh brief.md --project pager-lab [floor]
+dispatch-resolve:
+  status: clear
+  model: local-classifier   latency_ms: 20   tokens: -/-
+  rule: rule_1 (A routine repair with a stated cause.)   confidence: 0.97
+  probabilities: rule_1=0.97 default=0.03
+  note: rule matched
+  live_workers: grok=2  penalty=0.25 per worker
+  candidate: grok:grok-4.7  provider=grok  scope=all_products  remaining=52.5%  spendPriority=0.1  live=2  ranked=-0.4  runway=through_reset  -> eligible
+  candidate: codex:gpt-5.6-sol  provider=codex  scope=all_models  remaining=72.25%  spendPriority=-  runway=through_reset  -> not eligible: profile floor all_models below 90%
+  profile: --harness 'grok' --model 'grok-4.7' --effort 'high'
+
+$ fm-dispatch-resolve.sh brief.md --project pager-lab [exhausted]
+dispatch-resolve:
+  status: clear
+  model: local-classifier   latency_ms: 14   tokens: -/-
+  rule: rule_1 (A routine repair with a stated cause.)   confidence: 0.97
+  probabilities: rule_1=0.97 default=0.03
+  note: rule matched
+  live_workers: grok=2  penalty=0.25 per worker
+  candidate: grok:grok-4.7  provider=grok  scope=all_products  remaining=0%  spendPriority=-  runway=exhausted_now  -> not eligible: runway exhausted_now at all_products
+  candidate: codex:gpt-5.6-sol  provider=codex  scope=all_models  remaining=72.25%  spendPriority=0.89  runway=through_reset  -> eligible
+  profile: --harness 'codex' --model 'gpt-5.6-sol' --effort 'high'
+
+## A decimal tie is escalated in both profile orders
+
+$ fm-dispatch-resolve.sh brief.md --project pager-lab [tie]
+dispatch-resolve:
+  status: escalate
+  model: local-classifier   latency_ms: 14   tokens: -/-
+  rule: rule_1 (A routine repair with a stated cause.)   confidence: 0.97
+  probabilities: rule_1=0.97 default=0.03
+  reason: genuine spendPriority tie
+  note: rule matched
+  live_workers: grok=1  penalty=0.25 per worker
+  candidate: grok:grok-4.7  provider=grok  scope=all_products  remaining=58.75%  spendPriority=0.35  live=1  ranked=0.1  runway=through_reset  -> eligible
+  candidate: codex:gpt-5.6-sol  provider=codex  scope=all_models  remaining=52.5%  spendPriority=0.1  runway=through_reset  -> eligible
+
+$ fm-dispatch-resolve.sh brief.md --project pager-lab [tie-reversed]
+dispatch-resolve:
+  status: escalate
+  model: local-classifier   latency_ms: 14   tokens: -/-
+  rule: rule_1 (A routine repair with a stated cause.)   confidence: 0.97
+  probabilities: rule_1=0.97 default=0.03
+  reason: genuine spendPriority tie
+  note: rule matched
+  live_workers: grok=1  penalty=0.25 per worker
+  candidate: codex:gpt-5.6-sol  provider=codex  scope=all_models  remaining=52.5%  spendPriority=0.1  runway=through_reset  -> eligible
+  candidate: grok:grok-4.7  provider=grok  scope=all_products  remaining=58.75%  spendPriority=0.35  live=1  ranked=0.1  runway=through_reset  -> eligible
+
+$ fm-dispatch-resolve.sh brief.md --project pager-lab [stopped]
+dispatch-resolve:
+  status: clear
+  model: local-classifier   latency_ms: 13   tokens: -/-
+  rule: rule_1 (A routine repair with a stated cause.)   confidence: 0.97
+  probabilities: rule_1=0.97 default=0.03
+  note: rule matched
+  live_workers: none counted  penalty=0.25 per worker
+  candidate: grok:grok-4.7  provider=grok  scope=all_products  remaining=76%  spendPriority=1.04  runway=through_reset  -> eligible
+  candidate: codex:gpt-5.6-sol  provider=codex  scope=all_models  remaining=72.25%  spendPriority=0.89  runway=through_reset  -> eligible
+  profile: --harness 'grok' --model 'grok-4.7' --effort 'high'
+
+## Provider attribution excludes unknown launches and non-worker records
+
+$ tmux -L fm-lab list-panes -a and ps -t for each lab pane [window, grid, foreground executable]
+zsh 120x40
+  -zsh
+fm-pi-unpinned 120x40
+  zsh
+  pi
+fm-pi-pinned 120x40
+  zsh
+  pi
+fm-claude 120x40
+  zsh
+  claude
+fm-secondmate 120x40
+  zsh
+  pi
+{"penalty_per_worker":0.25,"counts":{"claude":1,"grok":1},"not_counted":[{"task":"lab-private-pi","reason":"pi launch names no provider"},{"task":"unverified","reason":"liveness unverified"}]}
+
+$ fm-dispatch-resolve.sh brief.md --project pager-lab [attribution]
+dispatch-resolve:
+  status: clear
+  model: local-classifier   latency_ms: 18   tokens: -/-
+  rule: rule_1 (A routine repair with a stated cause.)   confidence: 0.97
+  probabilities: rule_1=0.97 default=0.03
+  note: rule matched
+  live_workers: claude=1 grok=1  penalty=0.25 per worker
+  live_not_counted: lab-private-pi (pi launch names no provider)
+  live_not_counted: unverified (liveness unverified)
+  candidate: grok:grok-4.7  provider=grok  scope=all_products  remaining=76%  spendPriority=1.04  live=1  ranked=0.79  runway=through_reset  -> eligible
+  candidate: codex:gpt-5.6-sol  provider=codex  scope=all_models  remaining=72.25%  spendPriority=0.89  runway=through_reset  -> eligible
+  profile: --harness 'codex' --model 'gpt-5.6-sol' --effort 'high'
+
+$ inspect ranking jq argv through a pass-through observer
+ranking_load_snapshot_from_file=true ranking_argv_contains_worker_id=false
+
+$ jq -s [local classifier request audit]
+{
+  "calls": 10,
+  "worker_marker_seen": false,
+  "paths": [
+    "/v1/systemone"
+  ]
+}
+
+Typed assertions failed: 0
+
+Lab teardown complete. Driver exit=0
